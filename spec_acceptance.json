@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "profile_version": "mandatory-spec-acceptance-1.0",
+  "enforced": true,
+  "spec_template": "templates/changes/SPEC.md",
+  "required_spec_sections": [
+    "强制验收门槛",
+    "性能预算与数据规模",
+    "安全基线",
+    "迁移与兼容性",
+    "真实浏览器 Smoke 与坏样本自证",
+    "独立 Tester/Auditor 证据",
+    "发布硬出口"
+  ],
+  "performance": {
+    "min_inventory_rows": 5000,
+    "min_outbound_rows": 20000,
+    "max_initial_rows": 120,
+    "max_dom_nodes": 30000,
+    "max_html_bytes": 1572864,
+    "max_api_p95_ms": 500,
+    "max_combined_query_p95_ms": 300
+  },
+  "required_evidence": [
+    "performance",
+    "security",
+    "migration",
+    "browser_smoke",
+    "tester_report",
+    "auditor_report"
+  ],
+  "release_requires": [
+    "performance",
+    "security",
+    "migration"
+  ],
+  "rules": {
+    "customer_database_access": "forbidden",
+    "customer_service_control": "forbidden",
+    "auto_backfill_business_data": "forbidden",
+    "coder_self_report_is_independent_evidence": false,
+    "unexplained_skip_is_pass": false
+  }
+}

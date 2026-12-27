@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#030911">
+<title>Agent Fleet · 智能体协同指挥台</title>
+<link rel="stylesheet" href="/assets/styles.css?v=20261223-2114">
+<!-- __AF_DEV_TOKEN__ -->
+</head>
+<body>
+<!-- Inline SVG optical defs for subtle liquid-glass edge refraction (never applied to text) -->
+<svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <filter id="liquidEdgeRefract" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.014 0.022" numOctaves="2" seed="7" result="noise"/>
+      <feGaussianBlur in="noise" stdDeviation="1.2" result="softNoise"/>
+      <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="7" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+</svg>
+
+<!-- Atmospheric deep abyssal aurora backdrop -->
+<div class="bg-stage" aria-hidden="true">
+  <div class="bg-grid"></div>
+  <div class="bg-orbs">
+    <span class="orb o1"></span>
+    <span class="orb o2"></span>
+    <span class="orb o3"></span>
+    <span class="orb o4"></span>
+  </div>
+  <div class="bg-vignette"></div>
+</div>
+
+<!-- Command header with integrated segmented navigation -->
+<header class="topbar glass">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 36 36" width="34" height="34" fill="none">
+        <defs>
+          <linearGradient id="afLogoA" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#99f6e4"/>
+            <stop offset="100%" stop-color="#0d9488"/>
+          </linearGradient>
+          <linearGradient id="afLogoB" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fcd34d"/>
+            <stop offset="100%" stop-color="#d97706"/>
+          </linearGradient>
+        </defs>
+        <circle cx="18" cy="18" r="15" stroke="rgba(94,234,212,0.34)" stroke-width="1"/>
+        <ellipse cx="18" cy="18" rx="15" ry="6.2" transform="rotate(-24 18 18)" stroke="rgba(103,232,249,0.5)" stroke-width="1"/>
+        <rect x="9" y="18" width="4.2" height="9" rx="2.1" fill="url(#afLogoA)" opacity="0.72"/>
+        <rect x="15.9" y="12.5" width="4.2" height="14.5" rx="2.1" fill="url(#afLogoA)"/>
+        <rect x="22.8" y="8" width="4.2" height="19" rx="2.1" fill="url(#afLogoA)" opacity="0.92"/>
+        <circle cx="24.9" cy="8" r="2.2" fill="url(#afLogoB)"/>
+      </svg>
+    </div>
+    <div class="brand-copy">
+      <h1>AGENT FLEET</h1>
+      <p>千智能体协同组网 · 控制面</p>
+    </div>
+  </div>
+
+  <nav class="tabs glass-dock" role="tablist" aria-label="控制台分区">
+    <button class="tab active" data-tab="overview" role="tab" aria-selected="true" type="button">总览</button>
+    <button class="tab" data-tab="register" role="tab" aria-selected="false" type="button">注册入网</button>
+    <button class="tab" data-tab="bulk" role="tab" aria-selected="false" type="button">批量入网</button>
+    <button class="tab" data-tab="tasks" role="tab" aria-selected="false" type="button">任务管理</button>
+    <button class="tab" data-tab="workflows" role="tab" aria-selected="false" type="button">工作流</button>
+    <button class="tab" data-tab="audit" role="tab" aria-selected="false" type="button">审计查询</button>
+  </nav>
+
+  <div class="top-status">
+    <div class="conn-chip" title="控制面连接状态">
+      <span id="connDot" class="dot dot-wait"></span>
+      <span id="connText">连接中…</span>
+    </div>
+    <span id="sourceBadge" class="badge badge-wait">同步中</span>
+    <span id="authBadge" class="badge badge-wait">未鉴权</span>
+    <div class="top-actions">
+      <button id="tokenBtn" class="btn btn-primary btn-compact" type="button">登录</button>
+      <button id="logoutBtn" class="btn btn-ghost btn-compact hidden" type="button">退出</button>
+      <button id="refreshBtn" class="btn btn-ghost btn-compact" type="button" aria-label="刷新数据" title="刷新控制面数据">↻ 刷新</button>
+    </div>
+  </div>
+</header>
+
+<section id="tab-overview" class="tabpage">
+  <!-- Asymmetric bento KPI telemetry strip -->
+  <section class="stats" id="stats" aria-label="核心指标">
+    <article class="stat stat-hero glass-soft">
+      <div class="stat-head">
+        <span class="stat-label">已注册智能体</span>
+        <span class="stat-unit">LOGIC REGISTRY</span>
+      </div>
+      <div class="stat-hero-row">
+        <strong id="statTotal">—</strong>
+        <small>逻辑注册（非并发进程）</small>
+      </div>
+      <div class="stat-meter" aria-hidden="true">
+        <span id="meterOnline" class="meter-seg m-online"></span>
+        <span id="meterBusy" class="meter-seg m-busy"></span>
+        <span id="meterOff" class="meter-seg m-off"></span>
+      </div>
+    </article>
+    <article class="stat glass-soft">
+      <span class="stat-label">待命</span>
+      <strong id="statOnline" class="c-online">—</strong>
+      <small>已连接、空闲可接单</small>
+    </article>
+    <article class="stat glass-soft">
+      <span class="stat-label">繁忙</span>
+      <strong id="statBusy" class="c-busy">—</strong>
+      <small>执行中节点智能体</small>
+    </article>
+    <article class="stat glass-soft">
+      <span class="stat-label">执行离线 / 排空</span>
+      <strong id="statOff">—</strong>
+      <small id="statOffSub">—</small>
+    </article>
+    <article class="stat glass-soft">
+      <span class="stat-label">独立节点</span>
+      <strong id="statNodes" class="c-teal">—</strong>
+      <small>独立 Gateway 节点</small>
+    </article>
+  </section>
+
+  <!-- Primary command workspace: dominant 3D stage + sleek node inspector rail -->
+  <main class="layout">
+    <section class="map-panel glass">
+      <div class="panel-head map-panel-head">
+        <div>
+          <div class="title-line">
+            <span class="eyebrow-dot"></span>
+            <h2>3D 智能体星图</h2>
+          </div>
+          <p id="mapHint">拖拽旋转 · 滚轮缩放 0.55×–6× · 点击行星或卫星查看节点详情</p>
+        </div>
+        <div class="legend" aria-label="状态图例">
+          <span><i class="s-online"></i>在线</span>
+          <span><i class="s-busy"></i>繁忙</span>
+          <span title="执行通道未连接（OpenClaw node-host 执行连接，非电脑开关机状态）"><i class="s-offline"></i>离线</span>
+          <span><i class="s-draining"></i>排空</span>
+        </div>
+      </div>
+
+      <div class="map-wrap">
+        <div class="map-refract-rim" aria-hidden="true"></div>
+        <canvas id="mapCanvas" tabindex="0" aria-label="可交互 3D 智能体地图"></canvas>
+        <div class="hud-corner hc-tl" aria-hidden="true"></div>
+        <div class="hud-corner hc-tr" aria-hidden="true"></div>
+        <div class="hud-corner hc-bl" aria-hidden="true"></div>
+        <div class="hud-corner hc-br" aria-hidden="true"></div>
+
+        <div class="map-hud-top">
+          <div id="mapBadge" class="map-badge"></div>
+          <span id="mapZoomReadout" class="zoom-pill" aria-live="polite">1.00×</span>
+        </div>
+
+        <div id="mapTip" class="map-tip hidden" role="status"></div>
+
+        <div class="map-controls glass-dock">
+          <button id="zoomOutBtn" class="btn btn-icon" type="button" aria-label="缩小地图" title="缩小">−</button>
+          <button id="zoomInBtn" class="btn btn-icon" type="button" aria-label="放大地图" title="放大">＋</button>
+          <span class="hud-sep" aria-hidden="true"></span>
+          <button id="rotateBtn" class="btn btn-hud" type="button">⏸ 暂停自转</button>
+          <button id="resetViewBtn" class="btn btn-hud" type="button">⌂ 重置视角</button>
+        </div>
+      </div>
+
+      <div class="task-strip">
+        <div class="strip-head">
+          <div class="strip-title">
+            <h3>任务状态链路</h3>
+            <span id="taskSource" class="badge badge-wait">未登录</span>
+          </div>
+          <span class="strip-caption">at-least-once · 租约 fencing · 幂等键</span>
+        </div>
+        <div id="taskFlow" class="task-flow"></div>
+        <p class="strip-note">链路动画仅为可视化演示；真实派单、取消与重试须在「任务管理」以控制面受控权限执行。</p>
+      </div>
+    </section>
+
+    <aside class="sidebar glass" aria-label="节点与智能体列表">
+      <div class="panel-head sidebar-head">
+        <div>
+          <div class="title-line">
+            <h2>节点与智能体</h2>
+          </div>
+          <p id="sidebarHint">等待同步…</p>
+        </div>
+      </div>
+      <div class="search-row">
+        <input id="searchInput" type="search" placeholder="搜索节点 / 智能体 / 能力" aria-label="搜索节点或智能体">
+        <select id="statusFilter" aria-label="状态筛选">
+          <option value="">全部状态</option>
+          <option value="online">online</option>
+          <option value="busy">busy</option>
+          <option value="offline">offline</option>
+          <option value="draining">draining</option>
+        </select>
+      </div>
+      <div id="nodeList" class="node-list"></div>
+      <div class="side-foot demo-only hidden" id="demoActionWrap">
+        <button id="demoActionBtn" class="btn btn-primary" type="button">演示派单（不执行）</button>
+      </div>
+    </aside>
+  </main>
+</section>
+
+<!-- Register tab -->
+<section id="tab-register" class="tabpage hidden" aria-label="AgentCard 注册入网">
+  <div class="admin-grid">
+    <form id="registerForm" class="glass admin-card">
+      <div class="card-head-line">
+        <h2>注册 / 更新 AgentCard</h2>
+        <span class="card-tag">POST /v1/agents</span>
+      </div>
+      <p class="hint" id="authHintRegister">鉴权提示：未配置控制面令牌时表单只读。</p>
+      <label>agent_id <input name="agent_id" required pattern="[a-z0-9][a-z0-9._-]{2,127}" placeholder="agent-one"></label>
+      <label>node_id <input name="node_id" required placeholder="node-a"></label>
+      <label>mode <select name="mode"><option value="dedicated">dedicated（专属）</option><option value="generic">generic（通用）</option></select></label>
+      <label>display_name <input name="display_name" placeholder="显示名称（可选）"></label>
+      <label>node_display_name（机器名，可选） <input name="node_display_name" maxlength="64" placeholder="例如：主工作站"></label>
+      <label>capabilities（逗号分隔） <input name="capabilities" required value="research" placeholder="research, summarize"></label>
+      <label>skills（逗号分隔，可选） <input name="skills" placeholder="技能名列表"></label>
+      <label>memory_scope <input name="memory_scope" value="node-local" readonly></label>
+      <label>credential_ref（仅引用，不填凭据） <input name="credential_ref" placeholder="cred://node-a/research"></label>
+      <label>status <select name="status"><option>online</option><option>busy</option><option>offline</option><option>draining</option></select></label>
+      <label class="wide">model_policy.token_budget <input name="token_budget" type="number" min="1" placeholder="可选"></label>
+      <label class="wide">model_policy.allowed_models（逗号分隔，可选） <input name="allowed_models" placeholder="模型名列表"></label>
+      <label class="wide">If-Match（更新时填当前版本，如 card-v1；创建留空） <input name="if_match" placeholder="card-v1"></label>
+      <div class="form-actions">
+        <button class="btn btn-primary write-btn" type="submit">计算 card_hash 并提交</button>
+        <span id="registerResult" class="result-text"></span>
+      </div>
+    </form>
+    <div class="glass admin-card">
+      <div class="card-head-line">
+        <h2>入网分步指引</h2>
+        <span class="card-tag">RFC 8785</span>
+      </div>
+      <ol class="steps">
+        <li><b>1 · 注册 AgentCard</b> <span class="badge badge-live">已实现 API</span><p>在左侧表单注册逻辑智能体（创建后版本 card-v1，后续更新用 If-Match 乐观锁）。</p></li>
+        <li><b>2 · 节点环境配置节点令牌</b> <span class="badge badge-live">已实现 API（配置项）</span><p>在节点环境变量中配置 <code>AGENT_FLEET_NODE_TOKENS</code>（token → node_id 映射）。本页不生成、不展示、不保存任何真实 token 值。</p></li>
+        <li><b>3 · 启动节点执行适配器</b> <span class="badge badge-wait">待验证（适配器演进）</span><p>节点适配器凭节点 token 在本机 claim 任务、回传 running / checkpoint / result；具体节点覆盖以实测为准。</p></li>
+        <li><b>4 · 控制面验证在线</b> <span class="badge badge-live">已实现 API</span><p>节点上线后通过心跳使 AgentCard 状态变为 online，可在总览星图与右侧列表中验证。</p></li>
+      </ol>
+      <p class="hint">凭据安全：只填写 <code>credential_ref</code> 引用（本地解析），页面永不要求或保存节点私钥/密码。</p>
+    </div>
+  </div>
+</section>
+
+<!-- Bulk onboarding tab -->
+<section id="tab-bulk" class="tabpage hidden" aria-label="批量快速入网">
+  <div class="admin-grid">
+    <form id="bulkForm" class="glass admin-card">
+      <div class="card-head-line">
+        <h2>批量快速入网 · 一次性命令</h2>
+        <span class="card-tag">SECRET ONCE</span>
+      </div>
+      <p class="hint" id="authHintBulk">鉴权提示：未配置控制面令牌时表单只读。仅 <code>node-manager</code> 角色可签发。</p>
+      <p class="hint secure-note">🔒 安全：下方生成的一次性命令含短期入网凭据，<b>只显示这一次</b>，不会存入数据库、审计或浏览器持久存储。复制后请立即分发执行，关闭本面板即不再可见。</p>
+      <label class="wide">每行一个节点（粘贴）
+        <textarea name="bulk_nodes" rows="6" required placeholder="Workstation-A | node-a | 100.64.0.10 | shanghai,gpu&#10;Build-Node-03 |  | 100.64.0.12 | build"></textarea>
+      </label>
+      <p class="hint">格式（用 <code>|</code> 分隔，留空字段可省略）：<code>display_name | node_id(可选) | target(可选) | labels 逗号分隔(可选)</code>。每批最多 100 个节点。</p>
+      <label>默认 transport
+        <select name="bulk_transport">
+          <option value="manual">manual（人工复制执行）</option>
+          <option value="tailscale_drop">tailscale_drop（ops 工具投递）</option>
+          <option value="ssh">ssh（经既有 SSH 通道）</option>
+          <option value="external">external（既有配置管理分发）</option>
+        </select>
+      </label>
+      <div id="bulkTableWrap" class="bulk-table-wrap">
+        <table class="bulk-table" aria-label="批量入网节点表格">
+          <thead><tr><th>#</th><th>display_name *</th><th>node_id</th><th>target</th><th>labels</th><th></th></tr></thead>
+          <tbody id="bulkTableBody"></tbody>
+        </table>
+        <button id="bulkAddRowBtn" class="btn btn-ghost" type="button">＋ 添加一行</button>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary write-btn" type="submit">批量签发（一次性命令）</button>
+        <span id="bulkResult" class="result-text"></span>
+      </div>
+    </form>
+    <div class="glass admin-card">
+      <div class="card-head-line">
+        <h2>批次状态跟踪</h2>
+        <span class="card-tag">ONBOARDING</span>
+      </div>
+      <div class="inline-row">
+        <input id="bulkBatchIdInput" placeholder="ob-…（签发后自动填入）" aria-label="batch_id">
+        <button id="bulkQueryBtn" class="btn btn-ghost" type="button">查询批次</button>
+        <button id="bulkRetryBtn" class="btn btn-ghost write-btn" type="button">重试失败/过期项</button>
+      </div>
+      <p class="hint">状态机：<code>issued → delivered → connected</code>；失败或过期可重试；未使用入网码过期后不可撤销（Gateway 无撤销接口，显示 <code>unsupported</code>）。<code>connected</code> 须经 Gateway 节点状态交叉验证。</p>
+      <div id="bulkStatusList" class="bulk-status-list"><p class="hint">签发后此处显示逐节点状态与失败原因（脱敏，不含命令）。</p></div>
+      <div class="form-actions wrap">
+        <button id="bulkRevokeBtn" class="btn btn-ghost write-btn" type="button">检查撤销能力</button>
+        <span id="bulkRevokeResult" class="result-text"></span>
+      </div>
+    </div>
+  </div>
+  <div class="glass admin-card bulk-commands-card" id="bulkCommandsCard" hidden>
+    <h2>一次性入网命令 <span class="badge badge-secret">secret_once · 只显示一次</span></h2>
+    <p class="hint">逐条复制到目标节点执行（manual）或交给 ops 工具经 Tailscale Drop 投递。命令不会被再次返回。</p>
+    <div id="bulkCommandList" class="bulk-command-list"></div>
+    <div class="form-actions wrap">
+      <button id="bulkCopyAllBtn" class="btn btn-primary" type="button">复制全部命令</button>
+      <button id="bulkHideSecretsBtn" class="btn btn-ghost" type="button">立即隐藏（清除内存）</button>
+    </div>
+  </div>
+</section>
+
+<!-- Tasks tab -->
+<section id="tab-tasks" class="tabpage hidden" aria-label="任务管理">
+  <div class="admin-grid">
+    <form id="taskForm" class="glass admin-card">
+      <div class="card-head-line">
+        <h2>创建任务</h2>
+        <span class="card-tag">POST /v1/tasks</span>
+      </div>
+      <p class="hint" id="authHintTask">鉴权提示：未配置控制面令牌时表单只读。</p>
+      <label>idempotency_key <input name="idempotency_key" required minlength="8" placeholder="idem-xxxx-0001"></label>
+      <label>mode <select name="mode"><option value="dedicated">dedicated</option><option value="generic">generic</option></select></label>
+      <label>target.node_id <input name="target_node_id" placeholder="node-a（generic 可留空）"></label>
+      <label>target.agent_id <input name="target_agent_id" placeholder="agent-one（dedicated 必填）"></label>
+      <label class="wide">target.required_capabilities（逗号分隔） <input name="required_capabilities" placeholder="research"></label>
+      <label class="wide">input（JSON 对象） <textarea name="input_json" rows="3" required>{"prompt": "hello"}</textarea></label>
+      <label class="wide">acceptance（每行一条） <textarea name="acceptance" rows="2" required>returns summary</textarea></label>
+      <label>budget.time_limit_seconds <input name="time_limit_seconds" type="number" min="1" value="120" required></label>
+      <label>budget.token_limit <input name="token_limit" type="number" min="1" placeholder="可选"></label>
+      <fieldset class="wide perm-box"><legend>permission_scope（来自 /v1/permissions）</legend><div id="permList" class="perm-list">加载中…</div></fieldset>
+      <div class="form-actions"><button class="btn btn-primary write-btn" type="submit">创建任务</button><span id="taskResult" class="result-text"></span></div>
+    </form>
+    <div class="glass admin-card">
+      <div class="card-head-line">
+        <h2>任务查询与操作</h2>
+        <span class="card-tag">LEASE / FENCING</span>
+      </div>
+      <div class="inline-row">
+        <input id="taskIdInput" placeholder="task-…（也可使用最近创建的任务）" aria-label="任务 ID">
+        <button id="taskQueryBtn" class="btn btn-primary" type="button">查询</button>
+        <button id="taskRefreshBtn" class="btn btn-ghost" type="button" aria-label="手动刷新任务进度">↻ 刷新进度</button>
+        <button id="taskAuditJumpBtn" class="btn btn-ghost" type="button" aria-label="在审计页查看该任务流水">查看审计流水 →</button>
+      </div>
+      <p class="hint" id="taskRefreshHint" role="status">查询后显示真实状态与按 sequence 排序的审计时间线；活跃任务约每 5 秒自动刷新，终态自动停止，页面隐藏时暂停。</p>
+      <div id="taskRecentWrap" class="task-recent hidden">
+        <span id="taskRecentLabel" class="task-recent-label">本会话查询过的任务（仅 task_id）</span>
+        <div id="taskRecentList" class="task-recent-list"></div>
+      </div>
+      <div id="taskDetail" class="task-detail"><p class="hint">尚未查询任务。创建成功后 task_id 会保存在 sessionStorage（仅 task_id，不存令牌）。</p></div>
+      <div class="form-actions wrap">
+        <button id="taskCancelBtn" class="btn btn-ghost write-btn" type="button">取消任务</button>
+        <button id="taskRetryBtn" class="btn btn-ghost write-btn" type="button">重试任务</button>
+        <button id="taskTakeoverBtn" class="btn btn-ghost write-btn" type="button">申请接管</button>
+      </div>
+      <div class="inline-row takeover-row">
+        <input id="takeoverNodeInput" placeholder="接管目标 node_id" aria-label="接管目标节点">
+        <input id="takeoverReasonInput" placeholder="接管原因" aria-label="接管原因">
+      </div>
+      <p class="hint">接管申请将自动生成幂等键；批准须由 takeover-approver 角色在控制面执行，本页只提交申请。</p>
+    </div>
+  </div>
+</section>
+
+<!-- Workflows tab: drag-and-drop orchestration canvas + run view (control-plane API only) -->
+<section id="tab-workflows" class="tabpage hidden" aria-label="工作流编排">
+  <div class="glass wf-shell">
+    <div class="wf-toolbar">
+      <div class="wf-title-group">
+        <div class="card-head-line">
+          <h2>工作流编排画布</h2>
+          <span class="card-tag">DAG · STEPS ARE TASKS</span>
+        </div>
+        <p class="hint" id="wfAuthHint" role="status">未登录时画布只读：登录后从左侧智能体列表拖拽生成步骤，连线定义依赖，再保存并运行。</p>
+      </div>
+      <label class="wf-name-field">工作流名称
+        <input id="wfNameInput" type="text" maxlength="128" placeholder="例如：客户问题分诊与回复">
+      </label>
+      <label class="wf-limit-field">run 时限（秒）
+        <input id="wfTimeLimitInput" type="number" min="1" max="86400" value="600">
+      </label>
+      <label class="wf-limit-field wf-iter-field">max_iterations（循环上限 1..10）
+        <input id="wfMaxIterationsInput" type="number" min="1" max="10" step="1" value="3" aria-label="工作流 max_iterations">
+      </label>
+      <fieldset class="wf-dynamic-field">
+        <legend>动态变更 dynamic</legend>
+        <label class="wf-dynamic-enabled"><input id="wfDynamicEnabledInput" type="checkbox" aria-label="启用动态变更 dynamic"> 启用 dynamic（允许运行中智能体提议变更）</label>
+        <div class="wf-dynamic-actions" role="group" aria-label="dynamic.allowed_actions">
+          <label><input id="wfDynamicActionUpdateInput" class="wf-dynamic-action" type="checkbox" value="update_input"> update_input</label>
+          <label><input id="wfDynamicActionSetNext" class="wf-dynamic-action" type="checkbox" value="set_next"> set_next</label>
+          <label><input id="wfDynamicActionAddStep" class="wf-dynamic-action" type="checkbox" value="add_step"> add_step</label>
+          <label><input id="wfDynamicActionCancelStep" class="wf-dynamic-action" type="checkbox" value="cancel_step"> cancel_step</label>
+          <label><input id="wfDynamicActionCancelRun" class="wf-dynamic-action" type="checkbox" value="cancel_run"> cancel_run</label>
+          <label><input id="wfDynamicActionRequestReassign" class="wf-dynamic-action" type="checkbox" value="request_reassign"> request_reassign</label>
+        </div>
+        <label class="wf-dynamic-max">max_changes（1..10）
+          <input id="wfDynamicMaxChangesInput" type="number" min="1" max="10" step="1" value="5" aria-label="dynamic.max_changes">
+        </label>
+        <p class="hint" id="wfDynamicHint" role="status">缺省关闭：enabled=false、allowed_actions=[]、max_changes=5（旧工作流行为不变）。</p>
+      </fieldset>
+      <div class="wf-toolbar-actions">
+        <button id="wfNewBtn" class="btn btn-ghost btn-compact" type="button">＋ 新建</button>
+        <button id="wfRefreshBtn" class="btn btn-ghost btn-compact" type="button">↻ 刷新</button>
+        <button id="wfSaveBtn" class="btn btn-primary btn-compact write-btn" type="button">保存工作流</button>
+        <button id="wfRunBtn" class="btn btn-primary btn-compact write-btn" type="button">▶ 运行</button>
+      </div>
+      <span id="wfSavedBadge" class="badge badge-wait" role="status">未保存</span>
+      <span id="wfOpenedBadge" class="badge badge-wait" role="status" hidden></span>
+      <span id="wfResult" class="result-text" role="status"></span>
+    </div>
+
+    <div class="wf-layout">
+      <aside class="wf-library glass-soft" aria-label="智能体库">
+        <div class="wf-side-head">
+          <h3>智能体库</h3>
+          <span class="card-tag">/v1/agents</span>
+          <span class="wf-tree-actions">
+            <button id="wfExpandAllBtn" class="btn btn-ghost btn-compact" type="button">展开全部</button>
+            <button id="wfCollapseAllBtn" class="btn btn-ghost btn-compact" type="button">折叠全部</button>
+          </span>
+        </div>
+        <input id="wfAgentSearch" type="search" placeholder="搜索节点 / 智能体 / 能力" aria-label="搜索可拖拽的智能体">
+        <p class="hint">拖拽智能体到中间画布生成步骤节点；专属步骤固定目标节点，不得静默跨节点迁移。</p>
+        <div id="wfAgentList" class="wf-agent-list"><p class="hint">登录后加载真实注册表智能体。</p></div>
+        <div class="wf-side-head wf-lib-head">
+          <h3>工作流库</h3>
+          <span class="card-tag">/v1/workflows</span>
+          <span class="wf-tree-actions">
+            <button id="wfLibToggleBtn" class="btn btn-ghost btn-compact" type="button" aria-expanded="true">收起</button>
+            <button id="wfLibRefreshBtn" class="btn btn-ghost btn-compact" type="button">↻ 刷新工作流库</button>
+          </span>
+        </div>
+        <p class="hint">已保存的工作流可重新「打开」到画布继续编辑；保存总是创建新工作流（新 workflow_id），不会覆盖原工作流。</p>
+        <div id="wfLibList" class="wf-lib-list"><p class="hint">登录后加载已保存的工作流。</p></div>
+      </aside>
+
+      <section class="wf-canvas-wrap" aria-label="编排画布">
+        <div id="wfCanvas" class="wf-canvas">
+          <svg id="wfEdges" class="wf-edges" aria-hidden="true"></svg>
+          <div id="wfEmptyHint" class="wf-empty-hint">从左侧拖入智能体开始编排 · 从节点右侧圆点拖到另一节点左侧圆点建立依赖 · 点击连线删除</div>
+        </div>
+        <p id="wfCanvasHint" class="hint wf-canvas-hint" role="status"></p>
+      </section>
+
+      <aside class="wf-props glass-soft" aria-label="步骤属性面板">
+        <div class="wf-side-head">
+          <h3>步骤属性</h3>
+          <span id="wfPropsEmpty" class="hint">未选中步骤</span>
+        </div>
+        <form id="wfPropsForm" class="wf-props-form" hidden>
+          <label>step_id <input id="wfStepIdInput" type="text" required pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" aria-label="step_id"></label>
+          <label>名称 <input id="wfStepNameInput" type="text" maxlength="128" aria-label="步骤名称"></label>
+          <label>目标智能体 <input id="wfStepTargetInput" type="text" readonly aria-label="目标智能体"></label>
+          <label>模式 <input id="wfStepModeInput" type="text" value="dedicated" readonly aria-label="步骤模式"></label>
+          <label class="wide">输入模板（prompt）
+            <textarea id="wfStepPromptInput" rows="4" aria-label="输入模板 prompt" placeholder="例如：按分类查询：{{steps.s1.result_ref}}"></textarea>
+          </label>
+          <p class="hint">仅允许 <code>{{run.input.xxx}}</code>、<code>{{steps.&lt;id&gt;.result_ref}}</code>、<code>{{steps.&lt;id&gt;.summary}}</code>。</p>
+          <label class="wide">验收文本（每行一条）
+            <textarea id="wfStepAcceptanceInput" rows="2" aria-label="验收文本" placeholder="returns summary"></textarea>
+          </label>
+          <label>步骤时限 time_limit_seconds
+            <input id="wfStepTimeLimitInput" type="number" min="1" aria-label="步骤 time_limit_seconds">
+          </label>
+          <label>join（前驱汇合策略）
+            <select id="wfStepJoinInput" aria-label="join 策略"><option value="all">all（全部成功）</option><option value="any">any（任一成功）</option></select>
+          </label>
+          <label>on_failure（失败策略）
+            <select id="wfStepOnFailureInput" aria-label="on_failure 策略"><option value="fail">fail（整条 run 失败）</option><option value="continue">continue（跳过该分支）</option></select>
+          </label>
+          <label>max_retries（0..3）
+            <input id="wfStepRetriesInput" type="number" min="0" max="3" step="1" value="0" aria-label="max_retries">
+          </label>
+          <fieldset class="wf-decision-field">
+            <legend>动态决策 decision / 分支（可选，留空不改变旧行为）</legend>
+            <label>decision.key（可选）
+              <input id="wfStepDecisionKeyInput" type="text" maxlength="32" placeholder="例如 route" aria-label="decision key">
+            </label>
+            <label>decision.allowed（逗号/空格分隔，1..8 个）
+              <input id="wfStepDecisionAllowedInput" type="text" placeholder="approve, reject" aria-label="decision allowed">
+            </label>
+            <p class="hint" id="wfStepDecisionHint" role="status">每个值须匹配 ^[a-z][a-z0-9_]{0,31}$；条件 decision 只能选 allowed 内值。</p>
+            <div id="wfBranchesList" class="wf-branches-list"></div>
+            <button id="wfAddBranchBtn" class="btn btn-ghost btn-compact" type="button">＋ 添加分支</button>
+            <label>default_goto（无命中时）
+              <select id="wfStepDefaultGotoInput" aria-label="default_goto">
+                <option value="__end__">__end__（结束）</option>
+                <option value="__fail__">__fail__（整 run 失败）</option>
+              </select>
+            </label>
+            <p class="hint" id="wfBranchHint" role="status">分支连线在画布虚线显示条件；goto 可指已有步骤（含回边）、__end__ 或 __fail__。</p>
+          </fieldset>
+          <div class="form-actions wrap">
+            <button id="wfStepDeleteBtn" class="btn btn-ghost btn-compact" type="button">删除步骤</button>
+            <span id="wfPropsResult" class="result-text" role="status"></span>
+          </div>
+        </form>
+      </aside>
+    </div>
+
+    <div class="wf-runs glass-soft" aria-label="运行记录与详情时间线">
+      <div class="wf-side-head">
+        <h3>运行记录</h3>
+        <span class="card-tag">/v1/workflow-runs</span>
+        <button id="wfRunRefreshBtn" class="btn btn-ghost btn-compact" type="button">↻ 刷新运行</button>
+        <button id="wfCancelRunBtn" class="btn btn-ghost btn-compact write-btn" type="button" disabled>取消当前运行</button>
+      </div>
+      <label class="wide wf-run-input">运行输入 input（JSON 对象，模板引用 run.input.*）
+        <textarea id="wfRunInput" rows="2" aria-label="运行输入 JSON">{&quot;text&quot;: &quot;hello&quot;}</textarea>
+      </label>
+      <p class="hint" id="wfRunHint" role="status">保存后点「运行」创建 run；活动 run 每 3 秒轮询状态，终态自动停止，页面隐藏或切换标签时暂停。保存或打开工作流后将从后端加载该工作流历次运行记录（刷新页面亦可回看）。</p>
+      <div id="wfRunList" class="wf-run-list"><p class="hint">保存、打开工作流或运行后，此处显示该工作流的历次运行（来自后端记录）。</p></div>
+      <div id="wfPausedBanner" class="wf-paused-banner" role="alert" hidden>
+        <span id="wfPausedText">该 run 已暂停（paused）：守门已熔断冻结，恢复后将重新调度未完成步骤。</span>
+        <button id="wfResumeRunBtn" class="btn btn-primary btn-compact write-btn" type="button">恢复运行</button>
+      </div>
+      <div id="wfRunDetail" class="wf-run-detail"><p class="hint">运行后此处显示 run 状态与每个 step 的状态时间线（含 task_id / result_ref）。</p></div>
+      <div class="wf-side-head wf-section-head">
+        <h3>智能体消息</h3>
+        <span class="card-tag">/v1/workflow-runs/{id}/messages</span>
+        <button id="wfMsgRefreshBtn" class="btn btn-ghost btn-compact" type="button">↻ 刷新消息</button>
+      </div>
+      <div id="wfRunMessages" class="wf-run-messages"><p class="hint">运行后此处显示步骤间智能体消息（chat / proposal / reply，来自后端记录）。</p></div>
+      <div class="wf-side-head wf-section-head">
+        <h3>守门事件</h3>
+        <span class="card-tag">/v1/guard/events</span>
+      </div>
+      <div id="wfGuardEvents" class="wf-guard-events"><p class="hint">运行后此处显示守门事件（级别 / 规则 / 动作 / 时间）。</p></div>
+      <div class="wf-side-head wf-section-head">
+        <h3>隔离名单</h3>
+        <span class="card-tag">/v1/guard/quarantine</span>
+      </div>
+      <div id="wfGuardQuarantine" class="wf-guard-quarantine"><p class="hint">此处显示当前被守门隔离的节点 / 智能体，可解除隔离。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- Audit tab -->
+<section id="tab-audit" class="tabpage hidden" aria-label="审计查询">
+  <div class="glass admin-card">
+    <div class="card-head-line">
+      <h2>审计事件流水</h2>
+      <span class="card-tag">GET /v1/audit/events</span>
+    </div>
+    <p class="hint" id="authHintAudit">按 task_id 查询控制面审计事件（需 auditor / takeover-approver 角色）。</p>
+    <div class="inline-row">
+      <input id="auditTaskIdInput" placeholder="task-…" aria-label="审计 task_id">
+      <button id="auditQueryBtn" class="btn btn-primary" type="button">查询审计</button>
+      <button id="auditTaskJumpBtn" class="btn btn-ghost" type="button" aria-label="在任务页查看该任务进度">查看任务进度 →</button>
+    </div>
+    <p class="hint" id="auditHint" role="status">审计不可读时将明确提示并保留失败原因，不会伪造成时间线。事件按 sequence 升序展示。</p>
+    <div id="auditList" class="audit-list"><p class="hint">输入 task_id 后查询；任务管理页查询过的任务会自动带入此处。</p></div>
+  </div>
+</section>
+
+<!-- Floating glass node inspector (desktop right rail / mobile bottom sheet) -->
+<aside id="drawer" class="drawer glass" aria-hidden="true" aria-label="节点详情检视器">
+  <div class="sheet-handle" aria-hidden="true"><span></span></div>
+  <button id="drawerClose" class="drawer-close" type="button" aria-label="关闭详情">✕</button>
+  <div id="drawerBody"></div>
+</aside>
+
+<div id="toast" class="toast" role="status"></div>
+
+<!-- High-craft login command gate -->
+<div id="loginOverlay" class="login-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <div class="login-orbits" aria-hidden="true">
+    <svg viewBox="0 0 800 800" fill="none">
+      <circle cx="400" cy="400" r="210" stroke="rgba(45,212,191,0.14)" stroke-width="1" stroke-dasharray="4 10"/>
+      <circle cx="400" cy="400" r="300" stroke="rgba(103,232,249,0.09)" stroke-width="1"/>
+      <ellipse cx="400" cy="400" rx="350" ry="125" transform="rotate(-18 400 400)" stroke="rgba(45,212,191,0.12)" stroke-width="1"/>
+      <ellipse cx="400" cy="400" rx="280" ry="96" transform="rotate(26 400 400)" stroke="rgba(245,158,11,0.09)" stroke-width="1"/>
+      <circle cx="602" cy="340" r="3.5" fill="#2dd4bf" opacity="0.65"/>
+      <circle cx="195" cy="485" r="2.5" fill="#fbbf24" opacity="0.6"/>
+    </svg>
+  </div>
+  <div class="login-card glass">
+    <div class="login-brand">
+      <div class="login-logo" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div>
+        <span class="login-kicker">SHANGHAI CONTROL PLANE</span>
+        <strong class="login-brand-name">AGENT FLEET</strong>
+      </div>
+    </div>
+    <h2 id="loginTitle">登录控制面指挥台</h2>
+    <p class="hint">请输入控制面访问令牌完成鉴权。令牌经授权头发送至控制面，登录成功后浏览器仅持有 HttpOnly 会话 Cookie（8 小时有效）；令牌不会写入 localStorage、sessionStorage、URL 或日志。未登录时仅显示空状态，不展示任何虚构节点数据。</p>
+    <form id="loginForm">
+      <label>控制面访问令牌
+        <input id="loginTokenInput" type="password" autocomplete="current-password" required placeholder="粘贴控制面 Bearer 令牌">
+      </label>
+      <p id="loginError" class="login-error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button id="loginSubmitBtn" class="btn btn-primary" type="submit">进入指挥台 →</button>
+      </div>
+    </form>
+    <div class="login-meta">
+      <span><i class="dot dot-ok"></i>独立 Gateway 边界保留</span>
+      <span><i class="dot dot-wait"></i>零前端持久凭据</span>
+    </div>
+    <p class="hint secure-note">🔒 无令牌？请联系控制面管理员签发短期令牌，不要将令牌粘贴到任何非本域页面。</p>
+  </div>
+</div>
+
+<!-- Fallback memory-only token modal (loopback dev) -->
+<div id="tokenModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tokenModalTitle">
+  <div class="modal glass">
+    <h3 id="tokenModalTitle">控制面访问令牌</h3>
+    <p class="hint">推荐使用右上角「登录」：令牌经 Authorization 头提交后，服务端签发 HttpOnly 会话 Cookie，令牌本身不会被浏览器持久化。下方内存令牌仅用于兼容本地开发，仅保存在本页 JS 内存中。</p>
+    <label>控制面访问令牌 <input id="tokenInput" type="password" autocomplete="off" placeholder="粘贴控制面 Bearer 令牌"></label>
+    <div class="form-actions">
+      <button id="tokenApplyBtn" class="btn btn-primary" type="button">应用令牌</button>
+      <button id="tokenClearBtn" class="btn btn-ghost" type="button">清除令牌</button>
+      <button id="tokenCloseBtn" class="btn btn-ghost" type="button">关闭</button>
+    </div>
+    <p id="tokenStatus" class="result-text"></p>
+  </div>
+</div>
+
+<script src="/assets/canonical.js?v=20261223-2114"></script>
+<script src="/assets/source-state.js?v=20261223-2114"></script>
+<script src="/assets/load-generation.js?v=20261223-2114"></script>
+<script src="/assets/refresh-policy.js?v=20261223-2114"></script>
+<script src="/assets/app-20261223-2114.js"></script>
+</body>
+</html>

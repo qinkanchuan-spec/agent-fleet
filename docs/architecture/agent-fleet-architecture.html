@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>上海云调度 + 多节点独立 OpenClaw Gateway + 约300 逻辑智能体协同组网方案</title>
+<meta name="description" content="中文图文单文件方案：上海云只调度，各节点本地 Gateway、智能体、记忆与凭证保持独立；约300 个逻辑智能体按需 worker/actor 协同。">
+<style>
+:root{--bg:#f4f6fb;--panel:#fff;--ink:#142033;--muted:#5b6b82;--line:#d8e0ee;--blue:#2563eb;--cyan:#0891b2;--green:#15803d;--amber:#b45309;--red:#b91c1c;--violet:#7c3aed;--code:#0f172a;--soft:#eef4ff}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--panel:#121c2f;--ink:#e6edf7;--muted:#9fb0c7;--line:#263750;--soft:#172740;--code:#020617}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}
+a{color:var(--blue)}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}code{background:var(--soft);padding:.1em .35em;border-radius:.35em;font-size:.92em}
+.hero{background:linear-gradient(135deg,#0b2a5b,#2563eb 55%,#0891b2);color:#fff;padding:44px 20px 34px}
+.hero-inner,.wrap{max-width:1180px;margin:0 auto}.hero h1{font-size:clamp(26px,4.5vw,44px);line-height:1.18;margin:8px 0 12px}.hero p{max-width:920px;color:#dbeafe;margin:0}
+.kicker{letter-spacing:.14em;font-size:12px;text-transform:uppercase;color:#bfdbfe;font-weight:700}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.badge{font-size:13px;padding:5px 10px;border-radius:999px;border:1px solid #ffffff55;background:#ffffff18}
+.layout{display:grid;grid-template-columns:250px 1fr;gap:22px;max-width:1180px;margin:0 auto;padding:24px 18px 60px;align-items:start}
+nav.toc{position:sticky;top:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+nav.toc h2{font-size:15px;margin:0 0 10px}nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:5px 6px;border-radius:8px;font-size:14px}nav.toc a:hover{background:var(--soft);color:var(--ink)}
+main{min-width:0}section{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px;margin-bottom:20px;box-shadow:0 6px 24px #0f172a0d}
+h2{font-size:24px;margin:0 0 8px;line-height:1.3}h3{font-size:18px;margin:22px 0 8px}.lead{color:var(--muted);margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px;background:linear-gradient(180deg,var(--panel),var(--soft))}.card h3,.card h4{margin-top:0}.card p{margin:.35em 0;color:var(--muted)}.card strong{color:var(--ink)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:6px;vertical-align:middle}
+.t-official{background:#dcfce7;color:#166534}.t-build{background:#fef3c7;color:#92400e}.t-unverified{background:#fee2e2;color:#991b1b}
+@media(prefers-color-scheme:dark){.t-official{background:#14532d;color:#bbf7d0}.t-build{background:#451a03;color:#fde68a}.t-unverified{background:#450a0a;color:#fecaca}}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;display:block;overflow-x:auto}th,td{border:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top;min-width:110px}th{background:var(--soft)}td{color:var(--muted)}td strong{color:var(--ink)}
+pre{background:var(--code);color:#e2e8f0;border-radius:14px;padding:16px;overflow:auto;font-size:13px;line-height:1.55}
+.callout{border-left:5px solid var(--amber);background:#fef3c7;color:#451a03;border-radius:10px;padding:13px 16px;margin:14px 0}
+@media(prefers-color-scheme:dark){.callout{background:#451a03;color:#fde68a}}
+.callout.blue{border-color:var(--blue);background:var(--soft);color:var(--ink)}.callout.red{border-color:var(--red)}
+svg{width:100%;height:auto;display:block}
+.timeline{border-left:3px solid var(--blue);margin:14px 0 0 8px;padding-left:22px}.timeline article{position:relative;padding:0 0 20px}.timeline article:before{content:"";position:absolute;left:-31px;top:6px;width:14px;height:14px;border-radius:50%;background:var(--blue);border:3px solid var(--panel)}
+.small{font-size:13px;color:var(--muted)}.num{display:inline-flex;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;align-items:center;justify-content:center;font-weight:800;margin-right:8px;font-size:14px}
+footer{color:var(--muted);font-size:13px;text-align:center;padding:0 20px 36px}
+@media(max-width:860px){.layout{grid-template-columns:1fr}nav.toc{position:static}.grid,.grid2{grid-template-columns:1fr}section{padding:20px}}
+
+/* Official-site agent map prototype */
+.map-app{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel);margin:16px 0}
+.map-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--soft)}
+.map-brand{font-weight:800;font-size:15px;margin-right:auto}.map-search{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 10px;color:var(--muted);font-size:13px;min-width:210px}
+.map-filter{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 10px;color:var(--muted);font-size:13px}
+.map-body{display:grid;grid-template-columns:210px minmax(0,1fr) 250px;min-height:520px}
+.map-nodes{border-right:1px solid var(--line);padding:12px;background:var(--panel)}
+.map-nodes h4{margin:2px 4px 10px;font-size:12px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.map-node-item{display:block;width:100%;text-align:left;border:1px solid transparent;background:transparent;color:var(--ink);border-radius:10px;padding:9px 8px;margin-bottom:5px;font:inherit;cursor:default}
+.map-node-item.active{border-color:#2563eb55;background:var(--soft)}
+.map-node-top{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700}.map-node-count{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.map-node-sub{display:flex;gap:9px;margin:5px 0 0 14px;color:var(--muted);font-size:11px}.map-node-sub b{font-weight:600}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:0 0 8px}.dot.on{background:#16a34a}.dot.busy{background:#d97706}.dot.off{background:#94a3b8}
+.map-canvas{position:relative;overflow:auto;background:linear-gradient(180deg,var(--panel),var(--soft));padding:8px;min-width:0}
+.map-canvas svg{width:100%;min-width:620px;height:auto;display:block}
+.map-inspector{border-left:1px solid var(--line);padding:14px;background:var(--panel)}
+.map-inspector h4{margin:0 0 3px;font-size:15px}.map-inspector .sub{font-size:12px;color:var(--muted);margin-bottom:12px}
+.map-kv{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:7px 0;font-size:12px}.map-kv span{color:var(--muted)}.map-kv b{text-align:right;font-weight:650}
+.map-progress{height:7px;border-radius:99px;background:var(--soft);border:1px solid var(--line);overflow:hidden;margin:7px 0 4px}.map-progress i{display:block;height:100%;width:62%;background:#2563eb}
+.map-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}.map-btn{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;background:var(--soft);color:var(--ink)}.map-btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+.map-status{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 14px;font-size:12px;color:var(--muted);background:var(--panel)}.map-status strong{color:var(--ink)}
+.map-legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:10px 0 0;font-size:12px;color:var(--muted)}.map-legend span{display:inline-flex;align-items:center;gap:6px}
+.map-flow{stroke-dasharray:7 6;animation:mapflow 1.4s linear infinite}@keyframes mapflow{to{stroke-dashoffset:-26}}
+.map-hit{transition:filter .15s ease}.map-hit:hover{filter:brightness(1.04)}
+@media(prefers-reduced-motion:reduce){.map-flow{animation:none}}
+@media(max-width:1100px){.map-body{grid-template-columns:190px minmax(0,1fr)}.map-inspector{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr);gap:0 18px}.map-inspector h4,.map-inspector .sub,.map-actions{grid-column:1/-1}}
+@media(max-width:860px){.map-body{grid-template-columns:1fr}.map-nodes{border-right:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(2,1fr);gap:5px}.map-nodes h4{grid-column:1/-1}.map-node-item{margin:0}.map-inspector{grid-template-columns:1fr 1fr}.map-search{min-width:160px;flex:1}}
+@media(max-width:520px){.map-inspector{grid-template-columns:1fr}.map-toolbar{align-items:stretch}.map-brand{width:100%}.map-filter{flex:1}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="hero-inner">
+<div class="kicker">正式审计版 · 2026-12-20 · Single-file Offline Reference</div>
+<h1>上海云调度 + 多节点独立 OpenClaw Gateway<br>约300 个逻辑智能体协同组网</h1>
+<p>核心原则：<strong>上海云只做调度与账本协调，不托管各节点的智能体人格、长期记忆与凭证。</strong>每个节点在本地运行自己的 OpenClaw Gateway 与专属智能体；云端通过 Tailscale 组网与 Gateway RPC / 节点侧执行适配器下发任务；执行适配器把任务写入本地持久收件箱，恢复后再处理。这里的“可恢复执行”是待建能力，不是原生承诺。</p>
+<div class="badges"><span class="badge">单文件 · 可离线打开</span><span class="badge">无外链图片</span><span class="badge">30 → 约300 = 逻辑注册</span><span class="badge">不含任何密钥</span><span class="badge">结论：分层可行，须 PoC</span></div>
+</div></header>
+
+<div class="layout">
+<nav class="toc" aria-label="目录"><h2>目录</h2>
+<a href="#verdict">0 审计结论</a><a href="#boundary">1 目标与边界</a><a href="#arch">2 总体架构图</a><a href="#channels">3 两条执行通道</a><a href="#map">4 官网智能体管理地图</a><a href="#agentcard">5 AgentCard 字段</a><a href="#ledger">6 持久账本与恢复语义</a><a href="#fallback">7 兜底矩阵</a><a href="#events">8 低 Token 事件驱动</a><a href="#compare">9 开源方案对比</a><a href="#audit">10 ClawHub 技能审计</a><a href="#risks">11 选型结论与风险登记</a><a href="#fleet约300">12 约300 智能体如何落地</a><a href="#poc">13 分阶段 PoC 与门禁</a><a href="#refs">14 标记说明与参考来源</a>
+</nav>
+<main>
+
+<section id="verdict"><h2><span class="num">0</span>审计结论：方向可行，但不能直接“堆成 约300”</h2>
+<p class="lead">保留各节点独立 Gateway 的前提下，上海云可以成为跨节点调度者。<strong>可行的是“逻辑注册 + 按需执行 + 外部持久任务层”，不是“约300 个常驻聊天进程”，也不是 OpenClaw 原生分布式调度。</strong></p>
+<div class="grid">
+<div class="card"><h3>推荐组合</h3><p><strong>OpenClaw 本地面</strong>负责人格、记忆、技能与本地工具；<strong>A2A/AgentCard 形态</strong>负责发现与任务契约；<strong>Conductor OSS</strong>作为首选 PoC 工作流候选，<strong>Hatchet</strong>作为替代；节点侧自建执行适配器与 checkpoint/outbox。</p></div>
+<div class="card"><h3>为什么不是单插件</h3><p>A2A Gateway 偏通信，Conductor/Hatchet 偏持久工作流，Dapr Agents 偏 Actor/构建块，Wardn AI 偏 MCP/Agent 治理控制平面。它们不在同一层，不能互相替代，更不能直接赋予 OpenClaw 分布式接管能力。</p></div>
+<div class="card"><h3>实施边界</h3><p>本报告只做架构与选型审计，<strong>未安装技能、未部署引擎、未修改任何节点 Gateway</strong>。约300 规模、故障恢复时间与第三方引擎接入成本均未实测，必须按 §13 门禁逐阶段验证。</p></div>
+</div>
+<div class="callout red"><strong>当前阻塞：</strong>Hub Git 地址为 <code>ssh://gitdev@100.64.0.50/c:/gitrepos/team-kit.git</code>，但上海云没有可用 <code>gitdev</code> 私钥，且该主机密钥未匹配。现在不能直接推送。安全路径只有两种：用户提供限权凭证并由上海云使用，或由已有凭证的节点代推；不得擅自修改 known_hosts 或复制私钥。</div>
+</section>
+
+<section id="boundary"><h2><span class="num">1</span>目标与边界</h2><p class="lead">当前先落地 30 个逻辑智能体，远期约 300 个；目标不是把聊天窗口常驻在云上，而是建成一张可调度、可审计、可离线恢复的“逻辑智能体网络”。</p>
+<div class="grid">
+<div class="card"><h3>上海云调度面 <span class="tag t-build">需要自建</span></h3><p><strong>只负责：</strong>智能体注册与发现、任务账本、调度策略、lease 发放、事件通知、审计与看板。</p><p><strong>不负责：</strong>保存各节点长期记忆、代持节点凭证、直接改写节点本地会话。</p></div>
+<div class="card"><h3>节点本地面 <span class="tag t-official">官方文档支撑</span></h3><p>每节点本地 OpenClaw Gateway、专属智能体、记忆、技能、工作区与凭证<strong>保持独立</strong>。官方文档支撑本地 Gateway、节点与恢复能力；<strong>断网自治的强度与跨节点对账仍须本环境实测</strong>，不将其扩大为分布式保证。</p></div>
+<div class="card"><h3>安全边界 <span class="tag t-build">需要自建</span></h3><p>跨节点只走 Tailscale 私有网络 + 节点身份鉴权。凭证只以引用（credential_ref）出现在 AgentCard 中，<strong>明文密钥永不进云账本</strong>。</p></div>
+</div>
+<ul>
+<li><strong>独立性：</strong>任一节点下线不影响其他节点；节点重启后从本地持久化状态恢复，不依赖云端会话副本。</li>
+<li><strong>最小耦合：</strong>云端下发的是“任务契约”（输入、幂等键、验收条件、超时），不是远程桌面式操控。</li>
+<li><strong>可观测：</strong>每一步状态变化写入账本事件流，可回放、可对账、可定位到具体节点与智能体。</li>
+</ul>
+<div class="callout red"><strong>明确不声称：</strong>OpenClaw 原生并不提供分布式任务接管、通用 foreground checkpoint 或 exactly-once 语义。这些能力必须由外部工作流 / 任务层（账本 + lease + checkpoint）自建，见第 5 节。</div>
+</section>
+
+<section id="arch"><h2><span class="num">2</span>总体架构图</h2><p class="lead">控制面在云、执行面在节点。所有跨节点流量经 Tailscale 组网；断网时任务停留在持久化队列，恢复后按 fencing token 对账续跑。</p>
+<svg viewBox="0 0 1120 540" role="img" aria-label="总体架构图：上海云调度面与多节点本地 Gateway">
+<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#2563eb"/></marker></defs>
+<rect x="330" y="18" width="460" height="118" rx="16" fill="#1d4ed8"/>
+<text x="560" y="48" text-anchor="middle" fill="#fff" font-size="21" font-weight="700">上海云调度面（只调度）</text>
+<text x="560" y="74" text-anchor="middle" fill="#bfdbfe" font-size="14">智能体注册表 · 持久任务账本 · Lease / Fencing · Outbox/Inbox · 事件通知</text>
+<text x="560" y="98" text-anchor="middle" fill="#bfdbfe" font-size="14">策略与配额 · 审计回放 · 看板（无模型轮询，见 §8）</text>
+<text x="560" y="120" text-anchor="middle" fill="#93c5fd" font-size="12">推荐持久层：Conductor PoC / Hatchet 替代 · 不托管节点记忆与凭证明文</text>
+<path d="M450 136 V205" stroke="#2563eb" stroke-width="3" marker-end="url(#arr)"/><path d="M670 136 V205" stroke="#2563eb" stroke-width="3" marker-end="url(#arr)"/>
+<text x="560" y="172" text-anchor="middle" font-size="14" fill="#2563eb" font-weight="600">Tailscale 私有组网（MagicDNS / 节点身份）</text>
+<g font-size="14">
+<rect x="30" y="210" width="240" height="150" rx="14" fill="#fff" stroke="#7c3aed" stroke-width="2"/><text x="150" y="238" text-anchor="middle" font-weight="700" fill="#142033">节点 A · Node-B</text><text x="150" y="264" text-anchor="middle" fill="#5b6b82">Windows · 本地 Gateway</text><text x="150" y="288" text-anchor="middle" fill="#5b6b82">专属智能体×N · 独立记忆</text><text x="150" y="312" text-anchor="middle" fill="#5b6b82">本地凭证库 · worker 池</text><text x="150" y="338" text-anchor="middle" fill="#5b6b82">本地 Outbox / Checkpoint</text>
+<rect x="305" y="210" width="240" height="150" rx="14" fill="#fff" stroke="#0891b2" stroke-width="2"/><text x="425" y="238" text-anchor="middle" font-weight="700" fill="#142033">节点 B · Node-A</text><text x="425" y="264" text-anchor="middle" fill="#5b6b82">Windows · 本地 Gateway</text><text x="425" y="288" text-anchor="middle" fill="#5b6b82">专属智能体×N · 独立记忆</text><text x="425" y="312" text-anchor="middle" fill="#5b6b82">本地凭证库 · worker 池</text><text x="425" y="338" text-anchor="middle" fill="#5b6b82">本地 Outbox / Checkpoint</text>
+<rect x="580" y="210" width="240" height="150" rx="14" fill="#fff" stroke="#15803d" stroke-width="2"/><text x="700" y="238" text-anchor="middle" font-weight="700" fill="#142033">节点 C · JingYun-Hub（11.9/11.6）</text><text x="700" y="264" text-anchor="middle" fill="#5b6b82">Hub · 本地 Gateway</text><text x="700" y="288" text-anchor="middle" fill="#5b6b82">专属智能体×N · 独立记忆</text><text x="700" y="312" text-anchor="middle" fill="#5b6b82">本地凭证库 · worker 池</text><text x="700" y="338" text-anchor="middle" fill="#5b6b82">本地 Outbox / Checkpoint</text>
+<rect x="855" y="210" width="235" height="150" rx="14" fill="#fff" stroke="#b45309" stroke-width="2"/><text x="972" y="238" text-anchor="middle" font-weight="700" fill="#142033">节点 D · LiuSheng-Linux</text><text x="972" y="264" text-anchor="middle" fill="#5b6b82">Ubuntu · 本地 Gateway</text><text x="972" y="288" text-anchor="middle" fill="#5b6b82">专属智能体×N · 独立记忆</text><text x="972" y="312" text-anchor="middle" fill="#5b6b82">本地凭证库 · worker 池</text><text x="972" y="338" text-anchor="middle" fill="#5b6b82">本地 Outbox / Checkpoint</text>
+</g>
+<path d="M270 285 H305 M545 285 H580 M820 285 H855" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 4"/>
+<rect x="180" y="405" width="760" height="92" rx="14" fill="#eef4ff" stroke="#2563eb" stroke-width="2"/>
+<text x="560" y="434" text-anchor="middle" font-size="17" font-weight="700" fill="#142033">逻辑智能体网络：约300 个 AgentCard 注册，按需拉起 worker / actor</text>
+<text x="560" y="462" text-anchor="middle" font-size="14" fill="#5b6b82">通道① Gateway RPC → 本地专属智能体（有状态、有记忆）</text>
+<text x="560" y="486" text-anchor="middle" font-size="14" fill="#5b6b82">通道② 节点侧执行适配器/worker → 通用任务（自建、无状态、可横向扩展）</text>
+</svg>
+<div class="grid2" style="margin-top:14px">
+<div class="card"><h4>控制面（云）</h4><p>注册表、账本、调度决策、lease、审计。只存任务契约与状态事件，不存节点记忆与密钥明文。</p></div>
+<div class="card"><h4>执行面（节点）</h4><p>本地 Gateway + 专属智能体 + worker 池。执行、记忆、凭证、本地落盘全在节点，云端不可见细节。</p></div>
+</div>
+</section>
+
+<section id="channels"><h2><span class="num">3</span>两条执行通道</h2><p class="lead">两条通道共用同一套账本与幂等语义，区别只在“谁执行、状态放在哪”。</p>
+<table><thead><tr><th>维度</th><th>通道① 远端 Gateway RPC → 本地专属智能体</th><th>通道② 节点 device / worker 通用任务</th></tr></thead><tbody>
+<tr><td><strong>适用</strong></td><td>需要该节点专属智能体的人格、记忆、技能与本地工作区（如主智能体、领域专家）</td><td>无状态、可并行、可任意节点承接的通用任务（批处理、采集、转换、校验）</td></tr>
+<tr><td><strong>入口</strong></td><td>云端经 Tailscale 调用目标节点 Gateway 的受控 RPC 接口（agentId 路由）；具体 RPC 名称、鉴权与会话语义须按版本文档核验</td><td>云端把任务投递到节点侧<strong>自建执行适配器</strong>的持久队列，再拉起短生命周期 worker；这不是 OpenClaw 原生通用任务 API</td></tr>
+<tr><td><strong>状态</strong></td><td>有状态：会话/记忆留在节点；任务进度经 checkpoint 回写账本</td><td>无状态：输入输出自包含；中断可换节点重跑（幂等键防重）</td></tr>
+<tr><td><strong>故障转移</strong></td><td>节点离线 → 任务保留在账本，待节点恢复续跑；<strong>不</strong>静默迁移到他节点（记忆不可迁）</td><td>节点离线 → lease 过期后由他节点接管重跑</td></tr>
+<tr><td><strong>标记</strong></td><td><span class="tag t-official">官方文档支撑</span> 本地 Gateway/智能体与节点调用；<strong>跨节点调度为自建</strong></td><td><span class="tag t-build">需要自建</span> 执行适配器与 worker 池；<span class="tag t-unverified">尚未验证</span> 生产可靠性</td></tr>
+</tbody></table>
+<div class="callout blue"><strong>选路规则：</strong>任务契约声明 <code>mode: dedicated | generic</code>。带私有记忆/本地文件的任务只能走通道①；其余优先通道② 横向分发，避免把专属智能体当任务队列用。</div>
+</section>
+
+
+<section id="map"><h2><span class="num">4</span>Example官网 · 智能体管理地图</h2><p class="lead">这是官网管理台的<strong>可视化原型</strong>：把上海云权威注册表中的 约300 个逻辑智能体，按节点、能力与状态聚合成一张可操作的地图。地图不是第二套数据库，节点本地执行边界不变。</p>
+<div class="map-app" aria-label="Example官网智能体管理地图原型">
+<div class="map-toolbar"><div class="map-brand">Example · 智能体地图</div><input class="map-search" type="search" placeholder="搜索智能体、能力或任务…" aria-label="搜索智能体"><select class="map-filter" aria-label="按节点筛选"><option>全部节点</option><option>上海云</option><option>Node-B</option><option>Node-A</option><option>JingYun-Hub-11.6</option><option>JingYun-Hub-11.9</option><option>LiuSheng-Linux</option></select><select class="map-filter" aria-label="按状态筛选"><option>全部状态</option><option>在线</option><option>忙碌</option><option>离线</option></select></div>
+<div class="map-body">
+<aside class="map-nodes"><h4>节点 / 逻辑智能体</h4>
+<div class="map-node-item"><div class="map-node-top"><i class="dot on"></i>上海云<span class="map-node-count">12</span></div><div class="map-node-sub"><span><b>9</b> 在线</span><span><b>3</b> 忙碌</span><span><b>0</b> 离线</span></div></div>
+<div class="map-node-item"><div class="map-node-top"><i class="dot on"></i>node-b · Raymond<span class="map-node-count">260</span></div><div class="map-node-sub"><span><b>238</b> 在线</span><span><b>17</b> 忙碌</span><span><b>5</b> 离线</span></div></div>
+<div class="map-node-item active"><div class="map-node-top"><i class="dot busy"></i>node-a · Chuan<span class="map-node-count">230</span></div><div class="map-node-sub"><span><b>210</b> 在线</span><span><b>14</b> 忙碌</span><span><b>6</b> 离线</span></div></div>
+<div class="map-node-item"><div class="map-node-top"><i class="dot on"></i>Hub 11.6<span class="map-node-count">180</span></div><div class="map-node-sub"><span><b>160</b> 在线</span><span><b>12</b> 忙碌</span><span><b>8</b> 离线</span></div></div>
+<div class="map-node-item"><div class="map-node-top"><i class="dot off"></i>Hub 11.9<span class="map-node-count">160</span></div><div class="map-node-sub"><span><b>120</b> 在线</span><span><b>8</b> 忙碌</span><span><b>32</b> 离线</span></div></div>
+<div class="map-node-item"><div class="map-node-top"><i class="dot off"></i>刘机 · Linux<span class="map-node-count">158</span></div><div class="map-node-sub"><span><b>110</b> 在线</span><span><b>10</b> 忙碌</span><span><b>38</b> 离线</span></div></div>
+</aside>
+<div class="map-canvas">
+<svg viewBox="0 0 820 500" role="img" aria-label="约300 个逻辑智能体分布在上海云、node-b、node-a、Hub 与刘机，任务由上海云调度到节点执行">
+<defs><pattern id="mapgrid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--line)"/></pattern><marker id="maparrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#2563eb"/></marker><marker id="maparrowg" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#15803d"/></marker></defs>
+<rect width="820" height="500" fill="url(#mapgrid)" opacity=".7"/>
+<g fill="none" stroke="#94a3b8" stroke-width="1.5" opacity=".65"><path d="M410 120 L160 220"/><path d="M410 120 L405 255"/><path d="M410 120 L665 220"/><path d="M410 120 L665 385"/><path d="M410 120 L165 390"/></g>
+<path class="map-flow" d="M396 132 C350 165 345 205 405 246" fill="none" stroke="#2563eb" stroke-width="3" marker-end="url(#maparrow)"/>
+<path class="map-flow" d="M425 260 C470 220 480 165 430 135" fill="none" stroke="#15803d" stroke-width="2" marker-end="url(#maparrowg)"/>
+<text x="300" y="183" font-size="12" fill="#2563eb" font-weight="700">派发任务 #8842</text><text x="466" y="181" font-size="12" fill="#15803d" font-weight="700">checkpoint / 结果</text>
+<g class="map-hit"><circle cx="410" cy="92" r="52" fill="#1d4ed8"/><circle cx="410" cy="92" r="60" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="4 5" opacity=".55"/><text x="410" y="84" text-anchor="middle" fill="#fff" font-size="17" font-weight="800">上海云</text><text x="410" y="104" text-anchor="middle" fill="#dbeafe" font-size="12">调度 · 注册 · 账本</text><text x="410" y="124" text-anchor="middle" fill="#bfdbfe" font-size="12">12 个逻辑智能体</text></g>
+<g class="map-hit"><circle cx="160" cy="230" r="43" fill="var(--panel)" stroke="#7c3aed" stroke-width="3"/><circle cx="160" cy="230" r="53" fill="none" stroke="#7c3aed" stroke-width="1" opacity=".25"/><text x="160" y="226" text-anchor="middle" fill="var(--ink)" font-size="15" font-weight="800">node-b</text><text x="160" y="245" text-anchor="middle" fill="var(--muted)" font-size="12">Raymond</text><text x="160" y="298" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="700">260 个智能体</text><text x="160" y="316" text-anchor="middle" fill="var(--muted)" font-size="11">238 在线 · 17 忙碌 · 5 离线</text></g>
+<g class="map-hit"><circle cx="405" cy="272" r="52" fill="#eff6ff" stroke="#2563eb" stroke-width="4"/><circle cx="405" cy="272" r="63" fill="none" stroke="#2563eb" stroke-width="2" opacity=".35"/><text x="405" y="264" text-anchor="middle" fill="#142033" font-size="16" font-weight="800">node-a</text><text x="405" y="284" text-anchor="middle" fill="#5b6b82" font-size="12">Node-A</text><text x="405" y="352" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="700">230 个智能体</text><text x="405" y="370" text-anchor="middle" fill="var(--muted)" font-size="11">210 在线 · 14 忙碌 · 6 离线</text></g>
+<g class="map-hit"><circle cx="665" cy="230" r="43" fill="var(--panel)" stroke="#0891b2" stroke-width="3"/><circle cx="665" cy="230" r="53" fill="none" stroke="#0891b2" stroke-width="1" opacity=".25"/><text x="665" y="226" text-anchor="middle" fill="var(--ink)" font-size="15" font-weight="800">Hub 11.6</text><text x="665" y="245" text-anchor="middle" fill="var(--muted)" font-size="12">Hub</text><text x="665" y="298" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="700">180 个智能体</text><text x="665" y="316" text-anchor="middle" fill="var(--muted)" font-size="11">160 在线 · 12 忙碌 · 8 离线</text></g>
+<g class="map-hit"><circle cx="665" cy="397" r="40" fill="var(--panel)" stroke="#64748b" stroke-width="2" stroke-dasharray="5 4"/><text x="665" y="393" text-anchor="middle" fill="var(--ink)" font-size="14" font-weight="800">Hub 11.9</text><text x="665" y="411" text-anchor="middle" fill="var(--muted)" font-size="11">Hub</text><text x="665" y="456" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="700">160 个智能体</text><text x="665" y="473" text-anchor="middle" fill="var(--muted)" font-size="10">120 在线 · 8 忙碌 · 32 离线</text></g>
+<g class="map-hit"><circle cx="165" cy="400" r="40" fill="var(--panel)" stroke="#b45309" stroke-width="2" stroke-dasharray="5 4"/><text x="165" y="396" text-anchor="middle" fill="var(--ink)" font-size="14" font-weight="800">刘机</text><text x="165" y="414" text-anchor="middle" fill="var(--muted)" font-size="11">LiuSheng-Linux</text><text x="165" y="459" text-anchor="middle" fill="var(--ink)" font-size="12" font-weight="700">158 个智能体</text><text x="165" y="476" text-anchor="middle" fill="var(--muted)" font-size="10">110 在线 · 10 忙碌 · 38 离线</text></g>
+<g fill="#16a34a"><circle cx="130" cy="205" r="3"/><circle cx="188" cy="202" r="3"/><circle cx="118" cy="250" r="3"/><circle cx="196" cy="253" r="3"/><circle cx="143" cy="270" r="3"/><circle cx="372" cy="234" r="3"/><circle cx="438" cy="233" r="3"/><circle cx="359" cy="286" r="3"/><circle cx="449" cy="286" r="3"/><circle cx="389" cy="315" r="3"/><circle cx="635" cy="207" r="3"/><circle cx="693" cy="207" r="3"/><circle cx="625" cy="252" r="3"/><circle cx="703" cy="252" r="3"/></g>
+<g fill="#d97706"><circle cx="157" cy="190" r="3.5"/><circle cx="178" cy="267" r="3.5"/><circle cx="395" cy="224" r="3.5"/><circle cx="427" cy="309" r="3.5"/><circle cx="654" cy="188" r="3.5"/><circle cx="682" cy="266" r="3.5"/></g>
+<g fill="#94a3b8"><circle cx="113" cy="224" r="3"/><circle cx="204" cy="226" r="3"/><circle cx="348" cy="250" r="3"/><circle cx="461" cy="260" r="3"/><circle cx="616" cy="229" r="3"/><circle cx="711" cy="231" r="3"/><circle cx="639" cy="379" r="3"/><circle cx="691" cy="379" r="3"/><circle cx="139" cy="382" r="3"/><circle cx="191" cy="382" r="3"/></g>
+</svg>
+<div class="map-legend"><span><i class="dot on"></i>在线</span><span><i class="dot busy"></i>忙碌</span><span><i class="dot off"></i>离线</span><span>蓝色虚线：任务下发</span><span>绿色虚线：checkpoint / 结果回传</span><span>圆点仅为聚合示意，实际按 AgentCard 展开</span></div>
+</div>
+<aside class="map-inspector"><h4>ERP 项目管家</h4><div class="sub">nodea-erp-butler-001 · node-a</div><div class="map-kv"><span>状态</span><b><i class="dot busy"></i> 忙碌</b></div><div class="map-kv"><span>当前任务</span><b>#8842 供应商资料同步</b></div><div class="map-kv"><span>任务进度</span><b>62%</b></div><div class="map-progress"><i></i></div><div class="map-kv"><span>checkpoint</span><b>cp-18</b></div><div class="map-kv"><span>能力</span><b>ERP · 表格 · 文档</b></div><div class="map-kv"><span>记忆边界</span><b>node-local</b></div><div class="map-kv"><span>Token 预算</span><b>18.4k / 50k</b></div><div class="map-kv"><span>凭证</span><b>cred://chuan/erp</b></div><div class="map-actions"><span class="map-btn primary">查看任务</span><span class="map-btn">申请接管</span><span class="map-btn">查看 AgentCard</span></div></aside>
+</div>
+<div class="map-status"><span>已注册 <strong>约300</strong></span><span>在线 <strong>847</strong></span><span>忙碌 <strong>64</strong></span><span>离线 <strong>89</strong></span><span>数据源：上海云控制面 API</span><span>原型示例 · 非实时状态</span></div>
+</div>
+<div class="grid">
+<div class="card"><h3>地图上能看什么</h3><p>按节点查看智能体数量与状态；按能力搜索；点击智能体查看当前任务、checkpoint、预算与凭证引用；沿任务链路定位派发和回传节点。</p></div>
+<div class="card"><h3>地图上能做什么</h3><p>受控派单、取消、重试、申请接管与审批。每个动作先写上海云任务账本，再由节点适配器执行；<strong>官网不直接操控节点会话</strong>。</p></div>
+<div class="card"><h3>权限与安全</h3><p>查看、派单、接管、管理分角色授权并留审计。地图只显示 <code>credential_ref</code>，绝不显示节点 token、密码或私钥。</p></div>
+</div>
+<div class="callout blue"><strong>展示口径：</strong>图中的 约300 是逻辑注册总数，847/64/89 为原型示例状态，不是五机当前实测值。正式上线后由上海云 API 实时提供；节点多、智能体多时使用聚合、筛选和按需展开，避免一次性绘制 约300 个节点。</div>
+</section>
+
+<section id="agentcard"><h2><span class="num">5</span>AgentCard 字段</h2><p class="lead">每个逻辑智能体在云端注册一张 AgentCard。Card 是“名片 + 路由表”，只含公开元数据与凭证引用，绝不含密钥明文。</p>
+<pre>{
+  "agent_id": "expert-finance-001",
+  "node_id": "Node-B",
+  "mode": "dedicated",              // dedicated | generic
+  "capabilities": ["research", "report", "spreadsheet"],
+  "skills": ["web-search", "data-clean"],
+  "model_policy": { "allowed_models": ["default"], "token_budget": 200000 },
+  "memory_scope": "node-local",     // 记忆只在节点本地
+  "credential_ref": "cred://node-a/mail-main",  // 仅引用，无明文
+  "status": "online",               // online | busy | offline | draining
+  "version": "card-v7",
+  "card_hash": "sha256:…",
+  "updated_at": "2026-12-20T14:49:00+08:00"
+}</pre>
+<table><thead><tr><th>字段</th><th>用途</th><th>标记</th></tr></thead><tbody>
+<tr><td><code>agent_id / node_id</code></td><td>全局唯一身份与归属节点，心跳与对账键</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><code>capabilities / skills</code></td><td>调度匹配：按能力而非按机器派活</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><code>model_policy</code></td><td>允许模型、token 预算、是否可唤起大模型（见 §8）</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><code>memory_scope</code></td><td>本方案声明记忆边界，禁止跨节点共享记忆</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><code>credential_ref</code></td><td>凭证引用句柄，节点本地解析；云端永不接触明文</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><code>status / version / card_hash</code></td><td>健康状态、版本演进与防篡改校验</td><td><span class="tag t-build">需要自建</span></td></tr>
+</tbody></table>
+<p class="small">可参考 A2A 协议的 AgentCard 形态做互通，但本方案的 Card 由自建注册表维护，不依赖外部目录服务。</p>
+</section>
+
+<section id="ledger"><h2><span class="num">6</span>持久任务账本、Checkpoint 与恢复语义</h2><p class="lead">这是整套方案最关键的自建层。语义目标是 <strong>at-least-once 投递 + 幂等执行</strong>，不追求也不声称 exactly-once。</p>
+<div class="grid">
+<div class="card"><h3>持久账本（云）</h3><p>每条任务一行 + 事件流水：状态机 <code>pending → leased → running → checkpointed → done</code>，并覆盖 <code>failed → retrying → pending</code>、<code>dead</code> 与 <code>cancelling → cancelled</code>。所有状态迁移带单调递增序号，可回放。</p></div>
+<div class="card"><h3>Inbox / Outbox（双端）</h3><p>目标是在持久化、重试与对账正确实现后，做到任务与结果最终可追踪；<strong>“必达/不丢”是验收目标，不是当前已具备的保证</strong>。节点磁盘损坏或云端备份失效仍会丢数据。</p></div>
+<div class="card"><h3>Lease + Fencing</h3><p>节点领任务时获得带过期时间的 lease 与递增 <code>fencing_token</code>。旧持有者迟到回写时若 token 过期，云端拒绝，防双写脑裂。</p></div>
+<div class="card"><h3>Checkpoint（应用级）</h3><p>长任务在安全点落盘进度快照（节点本地 + 摘要回写云端）。重启后从最近 checkpoint 续跑，而非从零开始。</p></div>
+<div class="card"><h3>幂等键</h3><p>每任务 <code>idempotency_key</code>，副作用（发消息、写文件、调 API）必须按键去重。重复投递只执行一次有效副作用。</p></div>
+<div class="card"><h3>重试与死信</h3><p>指数退避重试上限；超限进死信并告警，保留完整事件流水供人工介入，禁止静默丢弃。</p></div>
+</div>
+<div class="callout"><strong>边界重申：</strong>上述均为外部工作流/任务层自建能力（可用 §9 的工作流引擎承载）。不要把“Gateway 能跑智能体”误读为“原生支持分布式接管与 exactly-once”。</div>
+</section>
+
+<section id="fallback"><h2><span class="num">7</span>兜底矩阵：断网 / 重启 / 关机</h2>
+<table><thead><tr><th>场景</th><th>系统行为</th><th>数据安全</th><th>恢复方式</th><th>标记</th></tr></thead><tbody>
+<tr><td><strong>Tailscale 断连</strong>（节点仍在线）</td><td>设计目标为节点继续执行手头任务，云端 lease 到期后进入可接管状态；新任务排队。<strong> lease 到期不等于旧执行者立即停止，必须靠 fencing 与副作用幂等兜底。</strong></td><td>本地 Inbox/Outbox 落盘，不丢</td><td>组网恢复 → 双端对账续传，按 fencing token 拒绝过期回写</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><strong>节点断网</strong>（无外网）</td><td>仅能执行本地任务；需外网的步骤暂停在 checkpoint</td><td>本地记忆与凭证不受影响</td><td>联网后从 checkpoint 续跑并补发 Outbox 事件</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><strong>节点重启</strong></td><td>本地 Gateway 按官方恢复机制启动；<strong>自建适配器</strong>扫描持久状态</td><td>未落盘的短暂状态可能丢失，以最后 checkpoint 为准</td><td>对账后重新申领 lease（fencing +1），从 checkpoint 续跑</td><td><span class="tag t-official">官方文档支撑</span> 本地重启；<span class="tag t-build">需要自建</span> 任务续跑</td></tr>
+<tr><td><strong>节点关机 / 长期离线</strong></td><td>通道②任务由他节点接管；通道①任务冻结等待专属节点</td><td>云端账本保留任务与事件，不自动迁移记忆</td><td>节点回归后对账续跑；管理员可强制转交需人工确认</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><strong>云端分区 / 云重启</strong></td><td>节点凭本地 lease 继续至过期，不无限执行</td><td>账本持久化存储（WAL/备份）防丢</td><td>云恢复后以账本序号为权威源与节点对账</td><td><span class="tag t-build">需要自建</span></td></tr>
+<tr><td><strong>重复投递 / 重复回写</strong></td><td>按幂等键与 fencing token 去重、拒绝过期写入</td><td>目标是副作用只生效一次；<strong>外部 API 若不支持幂等键，仍需业务去重表或人工补偿</strong></td><td>重复件直接 ACK 丢弃并记录审计</td><td><span class="tag t-build">需要自建</span></td></tr>
+</tbody></table>
+</section>
+
+<section id="events"><h2><span class="num">8</span>低 Token 的事件驱动与无模型轮询</h2><p class="lead">约300 个逻辑智能体若每分钟轮询一次大模型，成本与噪声不可接受。原则：<strong>没任务时零模型调用，调度层用轻量信号驱动。</strong></p>
+<div class="grid2">
+<div class="card"><h3>无模型心跳 / 健康检查</h3><p>节点以纯协议请求（HTTP/账本心跳）上报状态，不唤起任何 LLM。心跳只带 agent_id、status 与序号，字节级廉价。</p></div>
+<div class="card"><h3>事件唤醒，而非轮询等活</h3><p>云端有匹配任务时才推送唤醒事件；节点收到后才拉起智能体或 worker，执行完立即释放回空闲。</p></div>
+<div class="card"><h3>批量摘要代替逐条请示</h3><p>例行巡检结果先在账本落盘，定时以一份摘要事件推送给管理员智能体，避免逐条消息触发模型。</p></div>
+<div class="card"><h3>Token 预算护栏</h3><p>AgentCard 的 <code>model_policy.token_budget</code> 由账本层强制计数；超预算任务降级为纯脚本/worker 或挂起告警。</p></div>
+</div>
+<p><span class="tag t-build">需要自建</span> 心跳、唤醒与预算计数均为调度层自建；OpenClaw 本地 Gateway 的会话与自动化是节点侧能力，不应被滥用为全局轮询器。</p>
+</section>
+
+<section id="compare"><h2><span class="num">9</span>开源方案对比：先分层，别混为一谈</h2><p class="lead">下列方案分属不同层级，可组合、不可互相替代。选型时先定位层，再比较同层候选。</p>
+<table><thead><tr><th>方案</th><th>层级定位</th><th>能补哪块空缺</th><th>不能替代什么</th><th>标记</th></tr></thead><tbody>
+<tr><td><strong>OpenClaw A2A Gateway</strong></td><td>智能体间通信 / 协议适配层</td><td>AgentCard 互通、跨框架智能体发现与调用；可借鉴协议适配思路</td><td>不提供持久任务账本与 lease；仍需任务层</td><td><span class="tag t-unverified">尚未验证</span> 互通深度与磁盘任务可靠性待 PoC；<strong>README 示例把 peer token 写进 TOOLS.md，属秘密扩散红旗，禁止照搬</strong></td></tr>
+<tr><td><strong>Conductor OSS</strong></td><td>工作流编排 / 持久执行层</td><td>Agent/A2A/MCP 任务、polyglot workers、持久工作流与事件流水；<strong>Apache 2.0 已核实</strong></td><td>不管智能体记忆与本地执行环境；不自动提供本方案全部 lease/checkpoint 语义</td><td><span class="tag t-build">需要自建</span> 部署与适配；<span class="tag t-unverified">首选 PoC 候选</span></td></tr>
+<tr><td><strong>Hatchet</strong></td><td>任务队列 / 工作流层（Postgres）</td><td>持久工作流、任务队列、cron 与 worker 生命周期；可作为 Conductor 替代</td><td>不是智能体协议层；智能体仍须自建接入</td><td><span class="tag t-unverified">尚未验证</span> 接入成本、许可证正文与规模表现待核验</td></tr>
+<tr><td><strong>Dapr Agents</strong></td><td>Dapr Workflow + Virtual Actor / 构建块层</td><td>面向数千 Agent 的 Actor、工作流、pub/sub、状态与 Kubernetes/mTLS 路径</td><td>引入 sidecar 与集群运维面；不是保留本地 Gateway 的默认轻量方案</td><td><span class="tag t-unverified">尚未验证</span> README 仍有 In Development 标识；仅在未来确需大规模 Actor/Kubernetes 时评估</td></tr>
+<tr><td><strong>Trigger.dev</strong></td><td>后台任务 / 开发平台层</td><td>TypeScript 后台任务、定时与事件触发的开发体验</td><td>偏应用内任务框架，不是多节点智能体网络控制面</td><td><span class="tag t-unverified">尚未验证</span> 需评估自托管</td></tr>
+<tr><td><strong>Wardn AI</strong></td><td><strong>MCP/Agent 治理控制平面</strong></td><td>智能体/MCP 治理、发现与控制面能力候选</td><td>不是通用智能体部署/守护平台；不可默认替代本方案持久任务账本</td><td><span class="tag t-unverified">尚未验证</span> 较新项目，规模、稳定性、许可证与 OpenClaw 适配均待核验</td></tr>
+</tbody></table>
+<div class="callout blue"><strong>组合建议：</strong>OpenClaw 本地面 + A2A/AgentCard 形态通信 + <strong>Conductor 首选 PoC / Hatchet 替代</strong> + 节点本地执行适配器。Dapr Agents 只在确需大规模 Actor/Kubernetes 时评估；Trigger.dev 仅适合 TypeScript 后台任务场景，Wardn AI 只进入治理控制平面候选，不进入核心任务链。</div>
+</section>
+
+<section id="audit"><h2><span class="num">10</span>ClawHub 技能审计摘要（不可直接依赖清单）</h2><p class="lead">以下为技能上架审计结论摘要。结论是“分级可用、人审把关”，任何技能接入舰队前必须复跑审计并留档。</p>
+<table><thead><tr><th>技能</th><th>审计结论</th><th>风险要点</th><th>接入策略</th></tr></thead><tbody>
+<tr><td><strong>Colony</strong></td><td>❌ fail</td><td>审计未通过</td><td>禁用，不接入舰队</td></tr>
+<tr><td><strong>Tailscale</strong></td><td>⚠️ suspicious</td><td>结果可疑，需人工复核</td><td>只用官方组网能力，自研接入并重点审计</td></tr>
+<tr><td><strong>workflow patterns</strong></td><td>⚠️ unscanned</td><td>未扫描，风险未知</td><td>补扫+人审前禁用</td></tr>
+<tr><td><strong>Multi Agent Optimize</strong></td><td>✅ pass（仅 Markdown）</td><td>仅文档形态，无可执行代码验证面</td><td>可作参考文档，不得当作可执行编排组件依赖</td></tr>
+<tr><td><strong>Hookaido</strong></td><td>✅ pass（部分扫描）</td><td>扫描不完整</td><td>沙箱试运行 + 重点人审后限范围启用</td></tr>
+<tr><td><strong>SwarmDM</strong></td><td>✅ 总验证 pass，但内部扫描含 CRITICAL</td><td>总评与内部扫描冲突，存在关键风险项</td><td><strong>不可直接依赖</strong>：须逐项处置 CRITICAL 并复验</td></tr>
+<tr><td><strong>Clawexchange</strong></td><td>✅ pass</td><td>涉及外部智能体注册/商业服务，数据出站与服务依赖需评估</td><td>仅限范围试用；不得把节点凭证或私有记忆交给外部服务</td></tr>
+</tbody></table>
+<div class="callout red"><strong>红线：</strong>审计结论以最新复跑为准；“pass”≠“可裸奔上线”。尤其 SwarmDM 的 CRITICAL 未清零前，禁止接入生产舰队。</div>
+<p class="small">另发现 ClawHub 插件 <code>@zlatko-lakisic/openclaw-agentic-orchestration</code>，搜索结果显示 source-linked、安装量很小，但<strong>尚未完成源码审计</strong>。它与商店技能均不得进入核心任务链；如后续评估，须先固定版本、审源码与权限、沙箱试运行，再由单独变更授权决定是否启用。</p>
+</section>
+
+<section id="risks"><h2><span class="num">11</span>选型结论与风险登记</h2>
+<p class="lead">“架构上可组合”不等于“已经证明能在 约300 规模运行”。以下风险在 PoC 门禁通过前不能销项。</p>
+<table><thead><tr><th>编号</th><th>风险 / 阻塞</th><th>影响</th><th>处置与验收证据</th></tr></thead><tbody>
+<tr><td><strong>R1</strong></td><td>OpenClaw 无原生分布式接管、通用 foreground checkpoint、exactly-once</td><td>断线后任务状态与副作用可能重复或卡住</td><td>外部持久工作流 + 应用级 checkpoint + 幂等表；用杀进程/断网演练证明</td></tr>
+<tr><td><strong>R2</strong></td><td>专属智能体记忆与工作区在节点本地</td><td>不能静默跨节点迁移；节点长期关机即不可执行</td><td>Card 明确 memory_scope；只允许通用任务自动接管，专属任务人工确认转交</td></tr>
+<tr><td><strong>R3</strong></td><td>约300 注册量无实测容量数据</td><td>发现延迟、数据库压力、并发上限未知</td><td>先 50 后 约300 注册压测；记录 P50/P95/P99 发现延迟与稳态并发</td></tr>
+<tr><td><strong>R4</strong></td><td>Tailscale/网络间歇断连已有相关 issue 线索</td><td>回调丢失、RPC 中断、任务状态不一致</td><td>不依赖长连接可靠性；持久 outbox/inbox、重试、对账、无模型健康检查</td></tr>
+<tr><td><strong>R5</strong></td><td>第三方候选均未在本环境 PoC</td><td>部署、升级、许可证与故障语义成本未知</td><td>Conductor 与 Hatchet 各做同一最小任务对比；除 Conductor Apache 2.0 外，其他许可证正文须核验</td></tr>
+<tr><td><strong>R6</strong></td><td>技能/插件审计冲突与秘密扩散</td><td>凭证泄露、任意工具调用、供应链风险</td><td>商店技能不得进入核心任务链；A2A Gateway 的 TOOLS.md token 示例禁止照搬；凭证只进本地秘密库</td></tr>
+<tr><td><strong>R7</strong></td><td>Hub Git 当前不可直接写</td><td>正式 HTML 暂不能从上海云推送</td><td>由用户安全提供限权凭证，或已有密钥节点代推；先验证指纹与权限，再 push</td></tr>
+</tbody></table>
+<div class="callout"><strong>范围红线：</strong>本方案不部署中心化的大模型常驻池，不复制节点记忆，不把商店技能当调度内核，也不承诺“断网也不丢、重启必然续跑、副作用恰好一次”。这些都需要具体实现与演练证据。</div>
+</section>
+
+<section id="fleet约300"><h2><span class="num">12</span>约300 智能体 = 逻辑注册 + 按需 worker/actor</h2>
+<div class="grid">
+<div class="card"><h3>逻辑注册（约300）</h3><p>云端注册表存 约300 张 AgentCard：身份、能力、归属节点、策略。这是“通讯录”，不是 约300 个常驻进程。</p></div>
+<div class="card"><h3>按需执行（少量）</h3><p>真正跑任务时，节点按通道拉起专属智能体会话或短生命周期 worker/actor；空闲即释放，不常驻聊天。</p></div>
+<div class="card"><h3>容量测算口径</h3><p>看三项：并发任务数、每任务平均时长、节点 worker 池上限。约300 是上限规模指标，稳态并发可远低于 约300。</p></div>
+</div>
+<ul>
+<li><strong>反模式：</strong>为每个逻辑智能体常驻一个聊天会话 / 进程 —— 内存、端口与 token 都会爆掉，且与 §8 的低 token 原则冲突。</li>
+<li><strong>正确形态：</strong>注册表随时可查、任务按需派发、执行后回收；专属智能体的“人格与记忆”存在节点本地，唤起即恢复上下文。</li>
+<li><strong>扩展方式：</strong>先加节点与 worker 池，再扩逻辑注册数。注册量本身主要耗注册表资源，但<strong>发现、心跳、索引与调度成本会增长，“几乎零成本”未经压测不能当成结论</strong>。</li>
+</ul>
+</section>
+
+<section id="poc"><h2><span class="num">13</span>分阶段 PoC 与验收门禁</h2>
+<div class="timeline">
+<article><h3>阶段 0 · 盘点与冻结边界</h3><p>确认各节点 Gateway 版本、Tailscale 组网、技能审计清单。门禁：至少选定两个节点在线可达并留存实时状态证据；禁用清单（Colony 等）确认生效；无任何明文凭证入账本。</p></article>
+<article><h3>阶段 1 · 双节点 RPC 直连</h3><p>通道①跑通：云端 → 节点 A 专属智能体完成一个真实小任务。门禁：结果回写账本；杀掉回调重试不产生重复副作用。</p></article>
+<article><h3>阶段 2 · 持久账本与重启恢复</h3><p>接入账本 + lease/fencing + checkpoint。门禁：任务中途重启节点 Gateway，恢复后续跑完成；双写者场景下过期 token 被拒。</p></article>
+<article><h3>阶段 3 · 通用 worker 通道</h3><p>通道②上线：通用任务可在 B/C 节点间转移执行。门禁：节点关机后任务由他节点接管完成；死信与告警可见。</p></article>
+<article><h3>阶段 4 · 50 逻辑智能体小舰队</h3><p>批量注册 50 张 Card，混合两通道派发，低 token 心跳上线。门禁：心跳零模型调用经日志证明；token 预算护栏触发降级成功。</p></article>
+<article><h3>阶段 5 · 约300 逻辑注册压力验证</h3><p>注册压测至 约300、并发派发抽样验证。门禁：先定义并达成注册/发现 P95 延迟目标；记录数据库与 worker 峰值；账本可回放；兜底矩阵六场景逐一演练通过。约300 注册成功不等于 约300 并发执行成功。</p></article>
+</div>
+<div class="callout"><strong>总门禁原则：</strong>任一阶段门禁未过，不进入下一阶段；不通过时先收缩范围修缺陷，不带病扩量。</div>
+</section>
+
+<section id="refs"><h2><span class="num">14</span>标记说明与参考来源</h2>
+<p><span class="tag t-official">官方文档支撑</span> 仅指 OpenClaw 文档明确描述的本地 Gateway、节点调用、会话托管或重启恢复等具体能力；<strong>不扩大为分布式接管、通用任务续跑或 exactly-once 保证</strong>。
+<span class="tag t-build">需要自建</span> 云调度、账本、lease、AgentCard 注册表、心跳预算等必须自建或集成工作流层。
+<span class="tag t-unverified">尚未验证</span> 第三方平台与互通形态未经本环境 PoC 实测，选型前须验证。</p>
+<h3>参考来源</h3>
+<ul>
+<li><a href="https://docs.openclaw.ai">OpenClaw 官方文档</a> — Gateway、智能体与节点能力边界</li>
+<li><a href="https://a2a-protocol.org">A2A Protocol</a> — AgentCard 与智能体互通协议形态</li>
+<li><a href="https://tailscale.com/kb">Tailscale 文档</a> — 私有组网、MagicDNS 与节点身份</li>
+<li><a href="https://github.com/conductor-oss/conductor">Conductor OSS</a> — 工作流编排层候选</li>
+<li><a href="https://www.hatchet.dev/docs">Hatchet 文档</a> — Postgres 任务队列/工作流候选</li>
+<li><a href="https://docs.dapr.io">Dapr 文档</a> — Actor、pub/sub 与状态构建块</li>
+<li><a href="https://trigger.dev/docs">Trigger.dev 文档</a> — 后台任务框架候选（自托管需另行评估）</li>
+<li><a href="https://github.com/win4r/openclaw-a2a-gateway">OpenClaw A2A Gateway</a> — 通信适配候选；TOOLS.md 秘密扩散红旗已登记</li>
+<li><a href="https://github.com/conductor-oss/conductor">Conductor OSS</a> — 工作流编排候选，Apache 2.0</li>
+<li><a href="https://github.com/hatchet-dev/hatchet">Hatchet</a> — Postgres 工作流/任务队列候选</li>
+<li><a href="https://github.com/dapr/dapr-agents">Dapr Agents</a> — Workflow + Virtual Actor 候选</li>
+<li><a href="https://github.com/triggerdotdev/trigger.dev">Trigger.dev</a> — TypeScript 后台任务候选</li>
+<li><a href="https://github.com/abhi1693/wardn-ai">Wardn AI</a> — MCP/Agent 治理控制平面候选</li>
+<li><a href="https://docs.openclaw.ai/nodes/session-hosting">OpenClaw 节点会话托管</a>、<a href="https://docs.openclaw.ai/gateway/restart-recovery">Gateway 重启恢复</a>、<a href="https://docs.openclaw.ai/gateway/protocol/rpc-session-control">RPC 会话控制</a>、<a href="https://docs.openclaw.ai/gateway/protocol/transport">传输协议</a> — 官方能力边界依据</li>
+<li><a href="https://github.com/openclaw/openclaw/issues/212210">慢网重连 issue</a>、<a href="https://github.com/openclaw/openclaw/issues/202473">node 命令中途断线 issue</a>、<a href="https://github.com/openclaw/openclaw/issues/164241">子任务完成通知丢失 issue</a>、<a href="https://github.com/openclaw/openclaw/issues/138990">通用 foreground checkpoint 未完成 issue</a> — 风险线索，不等同于所有版本的必然行为</li>
+<li><a href="https://clawhub.ai">ClawHub</a> — 技能发布与审计来源（结论以平台最新复跑为准）</li>
+</ul>
+<p class="small">审计口径：文档与仓库 README 用于判断定位和候选能力，<strong>不等于生产验证</strong>。除 Conductor 的 Apache 2.0 已核对外，Hatchet、Dapr Agents、Trigger.dev、A2A Gateway 等许可证正文未完成核验，正式采用前必须补齐。所有第三方项目均未在本环境实际部署。</p>
+</section>
+
+</main></div>
+<footer>上海小智总管正式审计版 · 基于 Ember 草案修订 · 单文件离线版 · 不含 token / 密码 / 私钥 · 正式实施前以分阶段 PoC 门禁为准</footer>
+</body>
+</html>

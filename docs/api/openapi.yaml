@@ -1,0 +1,2644 @@
+openapi: 3.1.0
+info:
+  title: Agent Fleet Control Plane API
+  version: 0.4.0-draft
+  description: >-
+    Draft contract for the Shanghai Cloud control plane. The official website
+    calls this API and never maintains a second agent registry. Node adapters
+    use separate authenticated channels for task delivery and event reporting.
+servers:
+  - url: https://fleet-control.example.internal
+    description: Placeholder only; deployment address is not yet approved.
+security:
+  - ControlPlaneBearer: []
+tags:
+  - name: Session
+  - name: Agents
+  - name: Tasks
+  - name: Workflows
+  - name: Map
+  - name: Audit
+  - name: Onboarding
+paths:
+  /v1/session/login:
+    post:
+      tags: [Session]
+      operationId: loginSession
+      summary: Log in with a control-plane Bearer token; sets the session cookie
+      description: >-
+        Accepts the control-plane token ONLY via the Authorization: Bearer
+        header (never in a URL or request body). On success the server
+        issues a random session id in a Secure, HttpOnly, SameSite=Strict
+        af_session cookie (default 8-hour lifetime) and stores only its
+        SHA-256 digest server-side. The JSON body never contains the
+        control token or the session id.
+      security:
+        - ControlPlaneBearer: []
+      responses:
+        '200':
+          description: Logged in; af_session cookie set
+          headers:
+            Set-Cookie:
+              description: Session cookie (Secure; HttpOnly; SameSite=Strict)
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated, roles, expires_at]
+                properties:
+                  authenticated: {type: boolean, const: true}
+                  roles:
+                    type: array
+                    items: {type: string}
+                  expires_at: {type: string, format: date-time}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/session:
+    get:
+      tags: [Session]
+      operationId: getSession
+      summary: Report browser login state and control-plane roles
+      description: >-
+        Returns authenticated=true plus roles for a valid Bearer token or a
+        live af_session cookie; otherwise authenticated=false with empty
+        roles (never 401, so the website can render its login overlay).
+      security: []
+      responses:
+        '200':
+          description: Session state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated, roles]
+                properties:
+                  authenticated: {type: boolean}
+                  roles:
+                    type: array
+                    items: {type: string}
+                  actor: {type: string}
+  /v1/session/logout:
+    post:
+      tags: [Session]
+      operationId: logoutSession
+      summary: Revoke the browser session and clear the cookie
+      description: >-
+        Revokes the af_session server-side (digest lookup) and clears the
+        cookie with Max-Age=0. Idempotent: logging out without a session
+        still returns 200. Control-plane APIs accept Bearer OR a valid
+        af_session cookie.
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Logged out; cookie cleared
+          headers:
+            Set-Cookie:
+              description: Cleared af_session cookie
+              schema: {type: string}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated, roles]
+                properties:
+                  authenticated: {type: boolean, const: false}
+                  roles:
+                    type: array
+                    items: {type: string}
+  /v1/agents:
+    get:
+      tags: [Agents]
+      operationId: listAgents
+      summary: List or search registered logical agents
+      description: >-
+        Each item keeps its logical AgentCard `status` and adds live
+        calibration fields when a Gateway node probe is configured:
+        `node_connection` (connected|disconnected|unknown),
+        `node_observed_at`, and effective `availability` (disconnected ->
+        offline, unknown -> unknown, connected -> logical status).
+      parameters:
+        - name: node_id
+          in: query
+          schema:
+            type: string
+        - name: capability
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [online, busy, offline, draining]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated AgentCard list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentCard'
+                  next_cursor:
+                    type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Agents]
+      operationId: registerAgent
+      summary: Register or version an AgentCard
+      description: >-
+        Requires a node-management role. The server validates card_hash and
+        rejects secret-like fields. This endpoint is not available to ordinary
+        website viewers.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCard'
+      responses:
+        '200':
+          description: Registered AgentCard
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCard'
+        '201':
+          description: New AgentCard created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/agents/{agent_id}:
+    get:
+      tags: [Agents]
+      operationId: getAgent
+      summary: Get one AgentCard
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      responses:
+        '200':
+          description: AgentCard
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCard'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/agents/{agent_id}/active-tasks:
+    get:
+      tags: [Agents]
+      operationId: listAgentActiveTasks
+      summary: List safe active-task summaries for one agent (control-plane read)
+      description: >-
+        Read-only "当前工作" feed for the official website drawer. Requires a
+        control-plane role (viewer / dispatcher / takeover-approver /
+        auditor); NodeBearer and the node-manager role are NOT accepted
+        (this route is distinct from the node-only GET
+        /v1/node/tasks/active). Returns only tasks in leased / running /
+        checkpointed / cancelling whose target (or current lease) names
+        the agent, as minimal server-side-truncated summaries: task_id,
+        state, sequence, created_at, updated_at, lease.fencing_token, a
+        checkpoint summary when present, and a short text preview of the
+        task input (prompt/instruction/...). Full input payloads, tokens
+        and credentials are never returned. An agent with no active tasks
+        returns an empty list; an unknown agent returns 404. The read
+        never mutates the ledger (no lease-expiry sweep, no audit writes).
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      responses:
+        '200':
+          description: Active-task summaries for the agent (possibly empty)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentActiveTasksResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/agents/{agent_id}/status:
+    patch:
+      tags: [Agents]
+      operationId: updateAgentStatus
+      summary: Report an AgentCard status heartbeat
+      description: >-
+        Requires the node identity that owns the AgentCard. Configuration and
+        status updates are separate so a heartbeat cannot overwrite capabilities.
+      security:
+        - NodeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentStatusUpdateRequest'
+      responses:
+        '200':
+          description: Current AgentCard after applying the ordered heartbeat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/node/tasks/claim:
+    post:
+      tags: [Tasks]
+      operationId: claimNodeTasks
+      summary: Claim pending tasks and receive durable leases
+      description: >-
+        The authenticated node_id must match the request. The control plane
+        atomically selects eligible tasks, assigns leases, increments fencing
+        tokens and writes audit events.
+      security:
+        - NodeBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeTaskClaimRequest'
+      responses:
+        '200':
+          description: Zero or more tasks with active leases
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeTaskClaimResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/node/tasks/{task_id}:
+    get:
+      tags: [Tasks]
+      operationId: getNodeTaskState
+      summary: Read task state for the current lease owner
+      description: >-
+        Node-only read path for cancellation awareness. Returns 404 when the
+        authenticated node is not the current lease owner, and 409 when the
+        fencing token is stale or mismatched.
+      security:
+        - NodeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/NodeFencingToken'
+      responses:
+        '200':
+          description: Current task state for the authorized lease owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks:
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a durable task
+      description: >-
+        The idempotency_key must be unique within the caller's scope. Reusing
+        the key with a different payload returns 409. With a Gateway node
+        probe configured, a dedicated task targeting a disconnected/unknown
+        node returns 409 `node_unavailable` (node_id in the message) and no
+        task is created; claim re-checks the live connection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '200':
+          description: Idempotent replay; returns the originally accepted task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '202':
+          description: Task accepted into the durable ledger
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}:
+    get:
+      tags: [Tasks]
+      operationId: getTask
+      summary: Get task state and event sequence
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/tasks/{task_id}/cancel:
+    post:
+      tags: [Tasks]
+      operationId: cancelTask
+      summary: Request cancellation through the durable ledger
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '202':
+          description: Cancellation event accepted; node confirmation may still be required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}/retry:
+    post:
+      tags: [Tasks]
+      operationId: retryTask
+      summary: Retry a retryable failed task
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '202':
+          description: Retry event accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}/running:
+    post:
+      tags: [Tasks]
+      operationId: reportTaskRunning
+      summary: Report that a leased task has started or resumed
+      description: >-
+        Requires the current lease owner and fencing token. Transitions leased
+        to running, or checkpointed to running when resuming. Replays are idempotent.
+      security:
+        - NodeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskRunningRequest'
+      responses:
+        '200':
+          description: Running task or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}/failed:
+    post:
+      tags: [Tasks]
+      operationId: reportTaskFailure
+      summary: Report a structured task failure
+      description: >-
+        Requires the current lease owner and fencing token. Replaying the same
+        error is idempotent; a different error for the same attempt returns 409.
+      security:
+        - NodeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskFailedRequest'
+      responses:
+        '200':
+          description: Failed task or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}/result:
+    post:
+      tags: [Tasks]
+      operationId: submitTaskResult
+      summary: Submit an immutable result reference and complete the task
+      description: >-
+        Requires the current lease owner and fencing token. Repeating the same
+        result_ref returns the original task; a different result returns 409.
+      security:
+        - NodeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskResultRequest'
+      responses:
+        '200':
+          description: Completed task or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}/cancellation-ack:
+    post:
+      tags: [Tasks]
+      operationId: acknowledgeTaskCancellation
+      summary: Confirm that a leased task stopped or never started
+      security:
+        - NodeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancellationAckRequest'
+      responses:
+        '200':
+          description: Cancelled task or idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}/takeover-requests:
+    post:
+      tags: [Tasks]
+      operationId: requestTakeover
+      summary: Request manual takeover of a stalled task
+      description: >-
+        Dedicated-agent tasks always require approval and must not be
+        silently migrated to another node. The actor is derived from authentication.
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakeoverRequestInput'
+      responses:
+        '200':
+          description: Idempotent replay of the existing takeover request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TakeoverRequest'
+        '202':
+          description: Takeover request recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TakeoverRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}/takeover-requests/{request_id}/decision:
+    post:
+      tags: [Tasks]
+      operationId: decideTaskTakeover
+      summary: Approve or reject a takeover request
+      description: >-
+        Requires the takeover-approver role. Dedicated tasks may only restart on
+        the same node; generic tasks may move to a healthy approved target node.
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/TakeoverRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TakeoverDecisionRequest'
+      responses:
+        '200':
+          description: Recorded decision and current task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TakeoverDecisionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/tasks/{task_id}/checkpoints:
+    post:
+      tags: [Tasks]
+      operationId: reportCheckpoint
+      summary: Submit a node checkpoint summary
+      description: >-
+        Requires a node identity and current fencing token. Stale fencing
+        tokens are rejected. The sequence is a per-task checkpoint sequence,
+        independent of the task ledger sequence. Full local checkpoint contents
+        remain on-node.
+      security:
+        - NodeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckpointRequest'
+      responses:
+        '200':
+          description: Checkpoint accepted or idempotently replayed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckpointReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/workflows:
+    post:
+      tags: [Workflows]
+      operationId: createWorkflow
+      summary: Save a workflow definition (each save creates a new workflow_id)
+      description: >-
+        Validates the DAG spec (step targets, templates, budgets, joins,
+        retries, cycle freedom) and stores the normalized spec. Every save
+        mints a fresh workflow_id at version 1; there is no in-place update,
+        so editing a loaded canvas and saving again produces a new workflow.
+        Secrets are rejected. Requires the dispatcher role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowSpec'
+      responses:
+        '201':
+          description: Created workflow
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [Workflows]
+      operationId: listWorkflows
+      summary: List saved workflows (specs included, for reopening on the canvas)
+      description: >-
+        Control-plane read (viewer / dispatcher / takeover-approver /
+        node-manager / auditor). Oldest first (created_at ascending);
+        the website's workflow library renders name, workflow_id and
+        created_at, and opening an item loads its spec back onto the canvas.
+      responses:
+        '200':
+          description: Saved workflows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/workflows/{workflow_id}:
+    get:
+      tags: [Workflows]
+      operationId: getWorkflow
+      summary: Get one saved workflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      responses:
+        '200':
+          description: Workflow
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/workflows/{workflow_id}/runs:
+    post:
+      tags: [Workflows]
+      operationId: createWorkflowRun
+      summary: Start a run of a saved workflow (steps become ordinary tasks)
+      description: >-
+        Requires the dispatcher role plus an idempotency_key (8..128 chars);
+        replaying the key with the same input returns the original run,
+        with a different payload returns 409 idempotency_conflict. Optional
+        input object feeds {{run.input.*}} templates.
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowRunCreateRequest'
+      responses:
+        '201':
+          description: Run created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '200':
+          description: Idempotent replay; returns the original run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/workflow-runs:
+    get:
+      tags: [Workflows]
+      operationId: listWorkflowRuns
+      summary: List workflow run summaries, newest first (history lookup)
+      description: >-
+        Control-plane read (viewer / dispatcher / takeover-approver /
+        node-manager / auditor). Returns summaries only — run_id,
+        workflow_id, workflow_version, state, error, created_at,
+        updated_at and a per-step {step_id, state, attempt, task_id}
+        rollup — never the run input or prompt bodies. Ordered by
+        created_at descending. An unknown workflow_id yields an empty
+        list (not 404) so the history panel can render its empty state.
+        This exact path is matched before /v1/workflow-runs/{run_id}.
+      parameters:
+        - name: workflow_id
+          in: query
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        '200':
+          description: Run summaries (possibly empty)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRunListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/workflow-runs/{run_id}:
+    get:
+      tags: [Workflows]
+      operationId: getWorkflowRun
+      summary: Get one workflow run with its step timeline
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Run detail (input, error, steps with result_ref/summary)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/workflow-runs/{run_id}/cancel:
+    post:
+      tags: [Workflows]
+      operationId: cancelWorkflowRun
+      summary: Request cancellation of a workflow run (node ack still required)
+      description: >-
+        Requires the dispatcher role. The run enters `cancelling` and is
+        only finalized once the node acknowledges cancellation; cancelling
+        an already-terminal run returns 409 terminal_state_conflict.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '202':
+          description: Cancellation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/workflow-runs/{run_id}/resume:
+    post:
+      tags: [Workflows]
+      operationId: resumeWorkflowRun
+      summary: Resume a guard-paused workflow run (ADR-0012)
+      description: >-
+        Requires takeover-approver or dispatcher. Only a `paused` run can
+        resume (409 otherwise); failed/cancelled step tasks are detached
+        and re-dispatched on the next scheduler tick. Writes guard.resumed.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Run resumed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/guard/events:
+    get:
+      tags: [Guard]
+      operationId: listGuardEvents
+      summary: List guard events (ADR-0012)
+      description: >-
+        Control-plane read (viewer and above). Metadata + reason codes only;
+        never message bodies, prompts, or matched secret text.
+      parameters:
+        - name: run_id
+          in: query
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 500, default: 50}
+      responses:
+        '200':
+          description: Guard events, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuardEventListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/guard/quarantine:
+    get:
+      tags: [Guard]
+      operationId: listGuardQuarantine
+      summary: List guard quarantine rows (ADR-0012)
+      parameters: []
+      responses:
+        '200':
+          description: Quarantine rows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuardQuarantineListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/agents/{agent_id}/release:
+    post:
+      tags: [Guard]
+      operationId: releaseAgentGuard
+      summary: Release a quarantined agent (ADR-0012)
+      description: Requires takeover-approver or dispatcher. Writes guard.released.
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Release result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuardReleaseResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/nodes/{node_id}/release:
+    post:
+      tags: [Guard]
+      operationId: releaseNodeGuard
+      summary: Release a quarantined node (ADR-0012)
+      description: Requires takeover-approver or dispatcher. Writes guard.released.
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Release result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuardReleaseResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/workflow-runs/{run_id}/messages:
+    post:
+      tags: [Workflows]
+      operationId: createAgentMessage
+      summary: Create an in-run agent message (chat/proposal/reply)
+      description: >-
+        Node credential or dispatcher. Validates run non-terminal, from/to
+        steps in the same run, from_step running/succeeded, kind, sizes,
+        per-run cap 20, chain depth 6, 300s TTL. Idempotent message_id /
+        proposal_id. Proposal payload may carry proposal_id/action/
+        target_step/input/step/goto/reason and is adjudicated server-side;
+        rejected proposals are recorded, not applied. Audit never carries body.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMessageCreateRequest'
+      responses:
+        '201':
+          description: Created (or proposal adjudicated)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessage'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessage'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    get:
+      tags: [Workflows]
+      operationId: listAgentMessages
+      summary: List messages of a run (timeline)
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+      responses:
+        '200':
+          description: Message list with body/state/attempts/error/proposal result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessageListResponse'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /v1/workflow-runs/{run_id}/changes/{proposal_id}/approve:
+    post:
+      tags: [Workflows]
+      operationId: approveWorkflowChange
+      summary: Approve a pending request_reassign proposal
+      description: >-
+        takeover-approver or dispatcher. Only a pending_approval
+        request_reassign whose target step is pending/ready with no task,
+        and whose new agent is registered on an available node, may apply.
+        Dedicated steps never silently migrate across nodes.
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - name: proposal_id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Proposal applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessage'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /v1/workflow-runs/{run_id}/changes/{proposal_id}/reject:
+    post:
+      tags: [Workflows]
+      operationId: rejectWorkflowChange
+      summary: Reject a pending request_reassign proposal
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - name: proposal_id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Proposal rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessage'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /v1/node/messages:
+    get:
+      tags: [Agents]
+      operationId: claimNodeMessages
+      summary: Claim deliverable messages for this node (NodeBearer)
+      description: >-
+        Node credential only; identity comes from the token. Returns
+        queued messages or delivered messages whose 60s lease expired
+        (attempts < 3), marking them delivered with attempts+1.
+      parameters:
+        - name: node_id
+          in: query
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: Claimed messages for this node only
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessageListResponse'
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/node/messages/{message_id}/ack:
+    post:
+      tags: [Agents]
+      operationId: ackAgentMessage
+      summary: Ack a claimed message (NodeBearer)
+      parameters:
+        - name: message_id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMessageAckRequest'
+      responses:
+        '200':
+          description: Updated message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessage'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /v1/nodes/{node_id}/credentials:
+    post:
+      tags: [Agents]
+      operationId: issueNodeCredentialPoC
+      summary: '[PoC candidate, not frozen] Issue a short-lived node token (plaintext returned once)'
+      description: >-
+        Security PoC candidate interface only; NOT an approved production
+        contract. Only node-manager may issue. Request body may contain only
+        optional ttl_seconds (default 900, range 60..604800). Node must already
+        exist in the AgentCard registry. Only the SHA-256 digest is stored.
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ttl_seconds: {type: integer, minimum: 60, maximum: 604800, default: 900}
+      responses:
+        '201':
+          description: Issued credential (token shown once)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NodeCredentialIssuedPoC'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    get:
+      tags: [Agents]
+      operationId: listNodeCredentialsPoC
+      summary: '[PoC candidate, not frozen] List redacted node credential metadata'
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Redacted credential metadata (no token or digest)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NodeCredentialListPoC'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/node/credentials/{credential_id}/rotate:
+    post:
+      tags: [Agents]
+      operationId: rotateNodeCredentialPoC
+      summary: '[PoC candidate, not frozen] Atomically revoke old credential and issue a new one'
+      parameters:
+        - name: credential_id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ttl_seconds: {type: integer, minimum: 60, maximum: 604800, default: 900}
+      responses:
+        '201':
+          description: New credential (token shown once)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NodeCredentialIssuedPoC'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /v1/node/credentials/{credential_id}/revoke:
+    post:
+      tags: [Agents]
+      operationId: revokeNodeCredentialPoC
+      summary: '[PoC candidate, not frozen] Immediately revoke a credential (idempotent)'
+      description: >-
+        PoC candidate only. Request body must be empty (absent body or an
+        empty JSON object); any field is rejected with 400 and has no
+        revocation side effect.
+      parameters:
+        - name: credential_id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+      responses:
+        '200':
+          description: Revoked credential metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NodeCredentialPoC'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /v1/permissions:
+    get:
+      tags: [Agents]
+      operationId: listPermissions
+      summary: Read the authoritative permission catalog
+      responses:
+        '200':
+          description: Permission catalog and version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionCatalog'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/onboarding/batches:
+    post:
+      tags: [Onboarding]
+      operationId: createOnboardingBatch
+      summary: Create a bulk node onboarding batch (one-time join codes)
+      description: >-
+        Requires the node-manager role. Mints one single-use Gateway join-code
+        per node via the local openclaw devices join-code CLI (fixed argv,
+        shell=false, timeout). Per-item failures never fail the whole batch.
+        The join URL / one-time command is returned exactly ONCE here with
+        secret_once=true and is never stored in the database, audit log, or
+        application log. Batch size is capped (max 100 nodes).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingBatchCreateRequest'
+      responses:
+        '201':
+          description: Batch created; one-time commands shown exactly once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingBatchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      tags: [Onboarding]
+      operationId: listOnboardingBatches
+      summary: List onboarding batches (metadata only, no secrets)
+      parameters:
+        - name: status
+          in: query
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+        - name: cursor
+          in: query
+          schema: {type: string}
+      responses:
+        '200':
+          description: Paginated batch metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OnboardingBatchSummary'
+                  next_cursor:
+                    type: ['string', 'null']
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/onboarding/batches/{batch_id}:
+    get:
+      tags: [Onboarding]
+      operationId: getOnboardingBatch
+      summary: Get one batch with per-node statuses (never returns commands)
+      parameters:
+        - $ref: '#/components/parameters/BatchId'
+      responses:
+        '200':
+          description: Batch metadata and item statuses (secret-free)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingBatchResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/onboarding/batches/{batch_id}/retry:
+    post:
+      tags: [Onboarding]
+      operationId: retryOnboardingBatch
+      summary: Re-issue only failed/expired items
+      description: >-
+        Requires node-manager. Only failed/expired items are re-minted;
+        issued/delivered/connected items are never re-issued. New one-time
+        commands are returned exactly once (secret_once=true).
+      parameters:
+        - $ref: '#/components/parameters/BatchId'
+      responses:
+        '200':
+          description: Updated batch; any new commands shown exactly once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingBatchResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/onboarding/batches/{batch_id}/revoke:
+    post:
+      tags: [Onboarding]
+      operationId: revokeOnboardingBatch
+      summary: Report unused-code revocation capability (unsupported)
+      description: >-
+        The Gateway exposes no API to revoke an unused join/setup code, so
+        this returns revocation=unsupported honestly; unused codes simply
+        expire at expires_at. Nothing is forged as revoked.
+      parameters:
+        - $ref: '#/components/parameters/BatchId'
+      responses:
+        '200':
+          description: Revocation capability report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingRevokeReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/onboarding/batches/{batch_id}/items/{enrollment_id}/status:
+    post:
+      tags: [Onboarding]
+      operationId: reportOnboardingItemStatus
+      summary: Report delivered/connected/failed/expired for one item
+      description: >-
+        Node-manager may report for any item; a node identity may report for
+        its own bound item. Reporting connected requires Gateway
+        cross-verification (nodes status connected=true, approved) — an
+        unverified connected report is rejected 409 connected_unverified.
+      security:
+        - ControlPlaneBearer: []
+        - NodeBearer: []
+      parameters:
+        - $ref: '#/components/parameters/BatchId'
+        - name: enrollment_id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingItemStatusRequest'
+      responses:
+        '200':
+          description: Updated item (secret-free)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/map/summary:
+    get:
+      tags: [Map]
+      operationId: getMapSummary
+      summary: Get aggregated node and agent status for the official website
+      responses:
+        '200':
+          description: Aggregated map data derived from the authoritative registry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [registered_total, online, busy, offline, draining, unknown, nodes]
+                properties:
+                  registered_total:
+                    type: integer
+                    minimum: 0
+                  online:
+                    type: integer
+                    minimum: 0
+                  busy:
+                    type: integer
+                    minimum: 0
+                  offline:
+                    type: integer
+                    minimum: 0
+                  draining:
+                    type: integer
+                    minimum: 0
+                  unknown:
+                    type: integer
+                    minimum: 0
+                    description: >-
+                      Count by EFFECTIVE availability (logical AgentCard
+                      status calibrated by the live Gateway node
+                      connection): disconnected nodes count as offline,
+                      probe failures/unknown as unknown.
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                      required: [node_id, registered_total, online, busy, offline, draining, unknown, connection, observed_at]
+                      properties:
+                        node_id:
+                          type: string
+                        node_display_name:
+                          type: ['string', 'null']
+                          description: >-
+                            Human-friendly machine label derived from the
+                            node's AgentCards (node_display_name); null when
+                            no card on the node declares one. The console
+                            prefers it as the node title and shows node_id
+                            only as secondary text.
+                        registered_total:
+                          type: integer
+                        online:
+                          type: integer
+                        busy:
+                          type: integer
+                        offline:
+                          type: integer
+                          minimum: 0
+                        draining:
+                          type: integer
+                          minimum: 0
+                        unknown:
+                          type: integer
+                          minimum: 0
+                        connection:
+                          type: string
+                          enum: [connected, disconnected, unknown]
+                          description: Live Gateway node connection from `openclaw nodes list --json` (short-cached probe); unknown when probing fails.
+                        observed_at:
+                          type: ['string', 'null']
+                          format: date-time
+                          description: Probe observation time (source gateway); null when no fresh observation exists.
+  /v1/audit/events:
+    get:
+      tags: [Audit]
+      operationId: listAuditEvents
+      summary: Query immutable control-plane audit events
+      parameters:
+        - name: task_id
+          in: query
+          schema:
+            type: string
+        - name: after_sequence
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: Audit event page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+components:
+  securitySchemes:
+    ControlPlaneBearer:
+      type: http
+      scheme: bearer
+      description: >-
+        Draft website/service authentication. Final issuer, audience, token
+        lifetime and role mapping must be approved during the security PoC.
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: af_session
+      description: >-
+        Browser session issued by POST /v1/session/login. Secure, HttpOnly,
+        SameSite=Strict; 8-hour default lifetime; only its SHA-256 digest
+        is stored server-side. Control-plane APIs accept this cookie OR
+        ControlPlaneBearer.
+    NodeBearer:
+      type: http
+      scheme: bearer
+      description: >-
+        Draft node-adapter authentication. The token must bind a node identity
+        and may only access that node's authorized task-reporting operations.
+        Final issuer, audience, token lifetime and role mapping require security
+        PoC approval.
+  parameters:
+    AgentId:
+      name: agent_id
+      in: path
+      required: true
+      schema:
+        type: string
+    TaskId:
+      name: task_id
+      in: path
+      required: true
+      schema:
+        type: string
+    BatchId:
+      name: batch_id
+      in: path
+      required: true
+      schema:
+        type: string
+    TakeoverRequestId:
+      name: request_id
+      in: path
+      required: true
+      schema:
+        type: string
+    NodeFencingToken:
+      name: fencing_token
+      in: query
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    WorkflowId:
+      name: workflow_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^wf-[A-Za-z0-9]+$'
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^run-[A-Za-z0-9]+$'
+    NodeId:
+      name: node_id
+      in: path
+      required: true
+      schema:
+        type: string
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: >-
+        Required when updating an existing AgentCard. Must equal the current
+        card version, for example card-v7. Omit only when creating a new card.
+      schema:
+        type: string
+        pattern: '^card-v[1-9][0-9]*$'
+  responses:
+    BadRequest:
+      description: Invalid request or secret-like field rejected
+    Unauthorized:
+      description: Missing or invalid authentication
+    Forbidden:
+      description: Authenticated but not permitted
+    NotFound:
+      description: Resource not found
+    Conflict:
+      description: >-
+        State, idempotency, version, fencing or checkpoint conflict. Error codes
+        include version_conflict, result_conflict, terminal_state_conflict,
+        dedicated_cross_node_forbidden, stale_fencing_token,
+        stale_checkpoint_sequence, checkpoint_id_conflict and failure_conflict.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+        message:
+          type: string
+          maxLength: 2000
+        retryable:
+          type: boolean
+    AgentCard:
+      $ref: '../schemas/agentcard.schema.json'
+    AgentActiveTasksResponse:
+      type: object
+      additionalProperties: false
+      required: [agent_id, tasks]
+      properties:
+        agent_id:
+          type: string
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentActiveTaskSummary'
+    AgentActiveTaskSummary:
+      description: >-
+        Minimal, server-side-truncated summary of one active task. Never
+        carries the full input payload, tokens, or credentials.
+      type: object
+      additionalProperties: false
+      required: [task_id, state, sequence, created_at, updated_at, lease, checkpoint, input_preview]
+      properties:
+        task_id:
+          type: string
+        state:
+          type: string
+          enum: [leased, running, checkpointed, cancelling]
+        sequence:
+          type: integer
+          minimum: 0
+        created_at:
+          type: ['string', 'null']
+          format: date-time
+        updated_at:
+          type: ['string', 'null']
+          format: date-time
+        lease:
+          type: object
+          additionalProperties: false
+          required: [fencing_token]
+          properties:
+            fencing_token:
+              type: ['integer', 'null']
+              minimum: 1
+        checkpoint:
+          type: ['object', 'null']
+          additionalProperties: false
+          required: [checkpoint_id, sequence, created_at]
+          properties:
+            checkpoint_id:
+              type: string
+            sequence:
+              type: integer
+              minimum: 0
+            created_at:
+              type: ['string', 'null']
+              format: date-time
+            summary:
+              type: string
+              maxLength: 501
+              description: Server-side truncated checkpoint summary (max 500 chars + ellipsis).
+        input_preview:
+          type: string
+          maxLength: 501
+          description: >-
+            Truncated preview of a non-secret input text field
+            (prompt/instruction/text/...); empty when no safe text field
+            exists. Never the full input payload.
+    Task:
+      $ref: '../schemas/task.schema.json'
+    CreateTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [idempotency_key, mode, target, input, acceptance, budget, permission_scope]
+      properties:
+        idempotency_key:
+          type: string
+          minLength: 8
+          maxLength: 128
+        mode:
+          type: string
+          enum: [dedicated, generic]
+        target:
+          type: object
+          additionalProperties: false
+          properties:
+            node_id:
+              type: string
+            agent_id:
+              type: string
+              pattern: "^[a-z0-9][a-z0-9._-]{2,127}$"
+            required_capabilities:
+              type: array
+              maxItems: 64
+              uniqueItems: true
+              items:
+                type: string
+                maxLength: 64
+        input:
+          type: object
+          description: Task-specific input; must not contain credentials.
+        acceptance:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+            maxLength: 1000
+        budget:
+          type: object
+          additionalProperties: false
+          required: [time_limit_seconds]
+          properties:
+            token_limit:
+              type: integer
+              minimum: 1
+            time_limit_seconds:
+              type: integer
+              minimum: 1
+        permission_scope:
+          type: array
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+          description: Explicit capability or permission identifiers; never contains credentials.
+      allOf:
+        - if:
+            properties:
+              mode:
+                const: dedicated
+          then:
+            properties:
+              target:
+                required: [node_id, agent_id]
+    NodeTaskClaimRequest:
+      type: object
+      additionalProperties: false
+      required: [node_id, capabilities]
+      properties:
+        node_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        capabilities:
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: string
+            maxLength: 64
+        max_tasks:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 1
+    NodeTaskClaimResponse:
+      type: object
+      additionalProperties: false
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+    TaskRunningRequest:
+      type: object
+      additionalProperties: false
+      required: [fencing_token]
+      properties:
+        fencing_token:
+          type: integer
+          minimum: 1
+    TaskFailedRequest:
+      type: object
+      additionalProperties: false
+      required: [fencing_token, error]
+      properties:
+        fencing_token:
+          type: integer
+          minimum: 1
+        error:
+          $ref: '#/components/schemas/Error'
+    TaskResultRequest:
+      type: object
+      additionalProperties: false
+      required: [fencing_token, result_ref]
+      properties:
+        fencing_token:
+          type: integer
+          minimum: 1
+        result_ref:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        decision:
+          type: string
+          maxLength: 32
+          description: >-
+            ADR-0010 动态决策值；仅当该任务的 input 带受控保留字段
+            _fleet_decision 时可传，且必须属于其 allowed 集合，
+            否则 400 invalid_decision 且不改任务状态。
+        summary:
+          type: string
+          maxLength: 2000
+    CancellationAckRequest:
+      type: object
+      additionalProperties: false
+      required: [fencing_token, outcome]
+      properties:
+        fencing_token:
+          type: integer
+          minimum: 1
+        outcome:
+          type: string
+          enum: [stopped, not_started]
+    TakeoverRequestInput:
+      type: object
+      additionalProperties: false
+      required: [idempotency_key, reason, target_node_id]
+      properties:
+        idempotency_key:
+          type: string
+          minLength: 8
+          maxLength: 128
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        target_node_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        target_agent_id:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9._-]{2,127}$'
+    TakeoverRequest:
+      type: object
+      additionalProperties: false
+      required: [request_id, task_id, idempotency_key, reason, target_node_id, requested_by, status, created_at]
+      properties:
+        request_id:
+          type: string
+        task_id:
+          type: string
+        idempotency_key:
+          type: string
+        reason:
+          type: string
+          maxLength: 2000
+        target_node_id:
+          type: string
+        target_agent_id:
+          type: string
+        requested_by:
+          type: string
+          description: Derived from the authenticated caller, never trusted from the request body.
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        decision_reason:
+          type: string
+          maxLength: 2000
+        decided_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+    TakeoverDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reason]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    TakeoverDecisionResponse:
+      type: object
+      additionalProperties: false
+      required: [request, task]
+      properties:
+        request:
+          $ref: '#/components/schemas/TakeoverRequest'
+        task:
+          $ref: '#/components/schemas/Task'
+    AgentStatusUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [status, observed_at]
+      properties:
+        status:
+          type: string
+          enum: [online, busy, offline, draining]
+        observed_at:
+          type: string
+          format: date-time
+    PermissionItem:
+      type: object
+      additionalProperties: false
+      required: [key, description, allowed_roles]
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_.-]*\.[a-z][a-z0-9_.-]*$'
+        description:
+          type: string
+          maxLength: 500
+        allowed_roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+    PermissionCatalog:
+      type: object
+      additionalProperties: false
+      required: [catalog_version, items]
+      properties:
+        catalog_version:
+          type: string
+          pattern: '^permissions-v[1-9][0-9]*$'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionItem'
+    NodeCredentialIssuedPoC:
+      description: 'PoC candidate schema (not a frozen production contract). Token appears only here, once.'
+      type: object
+      additionalProperties: false
+      required: [credential_id, node_id, audience, roles, expires_at, token_type, token]
+      properties:
+        credential_id: {type: string}
+        node_id: {type: string}
+        audience: {type: string, const: agent-fleet-control}
+        roles:
+          type: array
+          items: {type: string}
+        expires_at: {type: string, format: date-time}
+        token_type: {type: string, const: Bearer}
+        token: {type: string, description: 'Plaintext shown only on issue/rotate; never logged or stored.'}
+    NodeCredentialPoC:
+      description: 'PoC candidate schema (not a frozen production contract). Redacted metadata only.'
+      type: object
+      additionalProperties: false
+      required: [credential_id, node_id, audience, roles, issued_by, issued_at, expires_at, revoked_at]
+      properties:
+        credential_id: {type: string}
+        node_id: {type: string}
+        audience: {type: string}
+        roles:
+          type: array
+          items: {type: string}
+        issued_by: {type: string}
+        issued_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        revoked_at: {type: ["string", "null"], format: date-time}
+    NodeCredentialListPoC:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/NodeCredentialPoC'}
+    CheckpointReceipt:
+      type: object
+      additionalProperties: false
+      required: [accepted, replayed, checkpoint]
+      properties:
+        accepted:
+          type: boolean
+          const: true
+        replayed:
+          type: boolean
+        checkpoint:
+          type: object
+          additionalProperties: false
+          required: [checkpoint_id, sequence, created_at]
+          properties:
+            checkpoint_id:
+              type: string
+            sequence:
+              type: integer
+              minimum: 0
+            created_at:
+              type: string
+              format: date-time
+            summary:
+              type: string
+              maxLength: 2000
+    CheckpointRequest:
+      type: object
+      additionalProperties: false
+      required: [checkpoint_id, sequence, fencing_token, summary]
+      properties:
+        checkpoint_id:
+          type: string
+        sequence:
+          type: integer
+          minimum: 0
+        fencing_token:
+          type: integer
+          minimum: 1
+        summary:
+          type: string
+          maxLength: 2000
+    OnboardingNodeInput:
+      type: object
+      additionalProperties: false
+      required: [display_name]
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Plain label; shell metacharacters are rejected.
+        node_id:
+          type: string
+          maxLength: 128
+          description: Optional pre-known node id; filled after connect when unknown.
+        transport:
+          type: string
+          enum: [manual, tailscale_drop, ssh, external]
+        labels:
+          type: array
+          maxItems: 16
+          uniqueItems: true
+          items: {type: string, maxLength: 64}
+        target:
+          type: string
+          maxLength: 255
+          description: Delivery target metadata (e.g. Tailscale device); never shell-interpolated.
+    OnboardingBatchCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [nodes]
+      properties:
+        transport:
+          type: string
+          enum: [manual, tailscale_drop, ssh, external]
+          default: manual
+        nodes:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/OnboardingNodeInput'
+    OnboardingItem:
+      description: Secret-free per-node onboarding metadata. command/join_url appear ONLY in create/retry responses.
+      type: object
+      additionalProperties: false
+      required: [enrollment_id, batch_id, display_name, transport, status]
+      properties:
+        enrollment_id: {type: string}
+        batch_id: {type: string}
+        display_name: {type: string}
+        node_id: {type: ['string', 'null']}
+        transport: {type: string, enum: [manual, tailscale_drop, ssh, external]}
+        status:
+          type: string
+          enum: [pending, issued, delivered, connected, failed, expired]
+        labels:
+          type: array
+          items: {type: string}
+        target: {type: string}
+        failure_code: {type: string, maxLength: 64}
+        failure_message: {type: string, maxLength: 500}
+        issued_at: {type: ['string', 'null'], format: date-time}
+        expires_at: {type: ['string', 'null'], format: date-time}
+        connected_at: {type: ['string', 'null'], format: date-time}
+        command:
+          type: string
+          description: 'One-time onboarding command; returned exactly once on create/retry (secret_once), never stored.'
+        join_url:
+          type: string
+          description: 'One-time join URL; returned exactly once on create/retry (secret_once), never stored.'
+        secret_once:
+          type: boolean
+          description: True when command/join_url are present (one-time exposure).'
+    OnboardingCounts:
+      type: object
+      additionalProperties: false
+      required: [total, issued, delivered, connected, failed, expired]
+      properties:
+        total: {type: integer, minimum: 0}
+        issued: {type: integer, minimum: 0}
+        delivered: {type: integer, minimum: 0}
+        connected: {type: integer, minimum: 0}
+        failed: {type: integer, minimum: 0}
+        expired: {type: integer, minimum: 0}
+        pending: {type: integer, minimum: 0}
+    OnboardingBatchResponse:
+      type: object
+      additionalProperties: false
+      required: [batch_id, status, counts, items]
+      properties:
+        batch_id: {type: string}
+        transport: {type: string}
+        status:
+          type: string
+          enum: [pending, issued, partial, connected, failed]
+        counts:
+          $ref: '#/components/schemas/OnboardingCounts'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnboardingItem'
+        created_at: {type: ['string', 'null'], format: date-time}
+        requested_by: {type: ['string', 'null']}
+    OnboardingBatchSummary:
+      type: object
+      additionalProperties: false
+      required: [batch_id, status, counts]
+      properties:
+        batch_id: {type: string}
+        transport: {type: string}
+        status: {type: string}
+        counts:
+          $ref: '#/components/schemas/OnboardingCounts'
+        created_at: {type: ['string', 'null'], format: date-time}
+        requested_by: {type: ['string', 'null']}
+    OnboardingItemStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [delivered, connected, failed, expired]
+        node_id:
+          type: string
+          maxLength: 128
+          description: Node id claimed on connect; verified against Gateway nodes status before acceptance.
+        failure_code: {type: string, maxLength: 64}
+        failure_message: {type: string, maxLength: 500}
+    OnboardingRevokeReport:
+      type: object
+      additionalProperties: false
+      required: [batch_id, revocation]
+      properties:
+        batch_id: {type: string}
+        status: {type: string}
+        revocation: {type: string, const: unsupported}
+        detail: {type: string}
+        counts:
+          $ref: '#/components/schemas/OnboardingCounts'
+    WorkflowStepTarget:
+      type: object
+      additionalProperties: false
+      properties:
+        node_id: {type: string}
+        agent_id: {type: string}
+        required_capabilities:
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items: {type: string, maxLength: 64}
+    WorkflowStep:
+      type: object
+      additionalProperties: false
+      required: [step_id, name, mode, target, input, acceptance, budget, permission_scope]
+      properties:
+        step_id:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+        name: {type: string, maxLength: 128}
+        mode: {type: string, enum: [dedicated, generic]}
+        target: {$ref: '#/components/schemas/WorkflowStepTarget'}
+        input:
+          type: object
+          description: >-
+            Step input; prompt templates may reference run.input.* and
+            steps.<id>.result_ref / steps.<id>.summary only.
+        acceptance:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: {type: string, maxLength: 1000}
+        budget:
+          type: object
+          additionalProperties: false
+          required: [time_limit_seconds]
+          properties:
+            time_limit_seconds: {type: integer, minimum: 1}
+            token_limit: {type: integer, minimum: 1}
+        permission_scope:
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items: {type: string, maxLength: 128}
+        depends_on:
+          type: array
+          uniqueItems: true
+          items: {type: string}
+        join: {type: string, enum: [all, any], default: all}
+        on_failure: {type: string, enum: [fail, continue], default: fail}
+        max_retries: {type: integer, minimum: 0, maximum: 3, default: 0}
+        retry_backoff_seconds: {type: integer, minimum: 0, maximum: 3600, default: 0}
+        decision:
+          $ref: '#/components/schemas/WorkflowStepDecision'
+        branches:
+          type: array
+          maxItems: 64
+          items: {$ref: '#/components/schemas/WorkflowBranch'}
+        default_goto: {type: string, default: '__end__'}
+        acceptance_contains:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: {type: string, minLength: 1, maxLength: 128}
+          description: 'ADR-0012 L2: step summary must contain at least one needle'
+        stage: {type: integer, minimum: 1, maximum: 6, description: 'ADR-0012 six-stage delivery flow'}
+        requires_evidence:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, sha256]
+            properties:
+              path: {type: string, maxLength: 512, description: 'Relative evidence path, no ..'}
+              sha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+    WorkflowStepDecision:
+      type: object
+      additionalProperties: false
+      required: [allowed]
+      properties:
+        key: {type: string, minLength: 1, maxLength: 32}
+        allowed:
+          type: array
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+          items: {type: string, pattern: '^[a-z][a-z0-9_]{0,31}$'}
+    WorkflowBranch:
+      type: object
+      additionalProperties: false
+      required: [when, goto]
+      properties:
+        when:
+          $ref: '#/components/schemas/WorkflowBranchWhen'
+        goto: {type: string, description: 'step_id | __end__ | __fail__'}
+    WorkflowBranchWhen:
+      type: object
+      additionalProperties: false
+      description: '只允许一个键：decision | summary_contains | summary_prefix | summary_equals'
+      properties:
+        decision: {type: string, maxLength: 32}
+        summary_contains: {type: string, minLength: 1, maxLength: 128}
+        summary_prefix: {type: string, minLength: 1, maxLength: 128}
+        summary_equals: {type: string, minLength: 1, maxLength: 128}
+    WorkflowRunStep:
+      type: object
+      additionalProperties: false
+      required: [step_id, state, attempt, task_id]
+      properties:
+        step_id: {type: string}
+        state:
+          type: string
+          enum: [pending, ready, running, succeeded, failed, skipped, cancelled]
+        attempt: {type: integer, minimum: 0}
+        task_id: {type: ['string', 'null']}
+        result_ref: {type: ['string', 'null']}
+        summary: {type: ['string', 'null']}
+        decision: {type: ['string', 'null']}
+        skip_reason: {type: ['string', 'null']}
+        visits: {type: integer, minimum: 0}
+        selected: {type: boolean}
+        updated_at: {type: string, format: date-time}
+    WorkflowRunStepSummary:
+      description: Minimal per-step rollup used by the history list endpoint.
+      type: object
+      additionalProperties: false
+      required: [step_id, state, attempt, task_id]
+      properties:
+        step_id: {type: string}
+        state:
+          type: string
+          enum: [pending, ready, running, succeeded, failed, skipped, cancelled]
+        attempt: {type: integer, minimum: 0}
+        task_id: {type: ['string', 'null']}
+        decision: {type: ['string', 'null']}
+        skip_reason: {type: ['string', 'null']}
+        visits: {type: integer, minimum: 0}
+    WorkflowSpec:
+      type: object
+      additionalProperties: false
+      required: [name, time_limit_seconds, steps]
+      properties:
+        name: {type: string, maxLength: 128}
+        time_limit_seconds: {type: integer, minimum: 1, maximum: 86400}
+        max_iterations: {type: integer, minimum: 1, maximum: 10, default: 3}
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/WorkflowStep'}
+        run_input_schema:
+          type: object
+          additionalProperties: true
+    Workflow:
+      type: object
+      additionalProperties: false
+      required: [workflow_id, version, name, spec, created_at, updated_at]
+      properties:
+        workflow_id: {type: string}
+        version: {type: integer, minimum: 1}
+        name: {type: string}
+        spec: {$ref: '#/components/schemas/WorkflowSpec'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    WorkflowListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Workflow'}
+    GuardEvent:
+      type: object
+      additionalProperties: true
+      required: [level, rule, action, created_at]
+      properties:
+        id: {type: integer}
+        run_id: {type: ['string', 'null']}
+        step_id: {type: ['string', 'null']}
+        message_id: {type: ['string', 'null']}
+        node_id: {type: ['string', 'null']}
+        agent_id: {type: ['string', 'null']}
+        level: {type: string, enum: [L1, L2, L3]}
+        rule: {type: string}
+        action: {type: string, enum: [rejected, paused, failed, quarantined, resumed, released]}
+        detail: {type: object, additionalProperties: true}
+        created_at: {type: string, format: date-time}
+    GuardEventListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/GuardEvent'}
+    GuardQuarantineItem:
+      type: object
+      additionalProperties: true
+      required: [kind, target_id, reason, created_at, active]
+      properties:
+        kind: {type: string, enum: [node, agent]}
+        target_id: {type: string}
+        reason: {type: string}
+        created_at: {type: string, format: date-time}
+        released_at: {type: ['string', 'null']}
+        active: {type: boolean}
+    GuardQuarantineListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/GuardQuarantineItem'}
+    GuardReleaseResponse:
+      type: object
+      additionalProperties: true
+      required: [kind, target_id, released]
+      properties:
+        kind: {type: string, enum: [node, agent]}
+        target_id: {type: string}
+        reason: {type: string}
+        created_at: {type: string}
+        released_at: {type: ['string', 'null']}
+        active: {type: boolean}
+        released: {type: boolean}
+    WorkflowRunCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [idempotency_key]
+      properties:
+        idempotency_key: {type: string, minLength: 8, maxLength: 128}
+        input:
+          type: object
+          description: Run input feeding {{run.input.*}} templates; must not contain credentials.
+    WorkflowRun:
+      type: object
+      additionalProperties: false
+      required: [run_id, workflow_id, workflow_version, state, error, created_at, updated_at, deadline_at, steps]
+      properties:
+        run_id: {type: string}
+        workflow_id: {type: string}
+        workflow_version: {type: integer, minimum: 1}
+        state:
+          type: string
+          enum: [pending, running, paused, cancelling, succeeded, failed, cancelled]
+        input:
+          type: object
+          description: Run input as submitted (detail endpoint only; history summaries omit it).
+        iterations: {type: integer, minimum: 0, default: 0}
+        guard_events: {type: integer, minimum: 0, default: 0}
+        error:
+          type: ['object', 'null']
+          additionalProperties: true
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        deadline_at: {type: string, format: date-time}
+        steps:
+          type: array
+          items: {$ref: '#/components/schemas/WorkflowRunStep'}
+    WorkflowRunSummary:
+      description: >-
+        History-list summary. Deliberately omits run input and step
+        result/summary bodies; never carries prompt text.
+      type: object
+      additionalProperties: false
+      required: [run_id, workflow_id, workflow_version, state, error, created_at, updated_at, steps]
+      properties:
+        run_id: {type: string}
+        workflow_id: {type: string}
+        workflow_version: {type: integer, minimum: 1}
+        state:
+          type: string
+          enum: [pending, running, paused, cancelling, succeeded, failed, cancelled]
+        guard_events: {type: integer, minimum: 0, default: 0}
+        error:
+          type: ['object', 'null']
+          additionalProperties: true
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        steps:
+          type: array
+          items: {$ref: '#/components/schemas/WorkflowRunStepSummary'}
+    WorkflowRunListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/WorkflowRunSummary'}
+    WorkflowDynamic:
+      type: object
+      additionalProperties: false
+      description: 'ADR-0011 dynamic task changes: disabled by default for legacy specs'
+      required: [enabled, allowed_actions, max_changes]
+      properties:
+        enabled: {type: boolean, default: false}
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            enum: [update_input, set_next, add_step, cancel_step, cancel_run, request_reassign]
+        max_changes: {type: integer, minimum: 1, maximum: 10, default: 5}
+    AgentMessage:
+      type: object
+      additionalProperties: false
+      required: [message_id, run_id, workflow_id, from_step_id, to_step_id, kind, body, state, attempts, expires_at, created_at]
+      properties:
+        message_id: {type: string}
+        run_id: {type: string}
+        workflow_id: {type: string}
+        from_step_id: {type: string}
+        from_agent_id: {type: ['string', 'null']}
+        from_node_id: {type: ['string', 'null']}
+        to_step_id: {type: string}
+        to_agent_id: {type: ['string', 'null']}
+        kind: {type: string, enum: [chat, proposal, reply]}
+        body: {type: string}
+        payload:
+          type: ['object', 'null']
+          additionalProperties: true
+        correlation_id: {type: ['string', 'null']}
+        reply_expected: {type: boolean}
+        state: {type: string, enum: [queued, delivered, acked, failed, expired]}
+        attempts: {type: integer, minimum: 0}
+        lease_expires_at: {type: ['string', 'null'], format: date-time}
+        expires_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+        delivered_at: {type: ['string', 'null'], format: date-time}
+        acked_at: {type: ['string', 'null'], format: date-time}
+        error: {type: ['string', 'null']}
+        proposal_id: {type: ['string', 'null']}
+        proposal_state: {type: ['string', 'null'], enum: ['applied', 'rejected', 'pending_approval', null]}
+        proposal_reason: {type: ['string', 'null']}
+        reassign_target: {type: ['string', 'null']}
+    AgentMessageCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [from_step_id, to_step_id, kind]
+      properties:
+        message_id: {type: string}
+        from_step_id: {type: string}
+        to_step_id: {type: string}
+        kind: {type: string, enum: [chat, proposal, reply]}
+        body: {type: string, maxLength: 2048}
+        payload:
+          type: object
+          additionalProperties: true
+          description: 'Proposal: {proposal_id, action, target_step, input/step/goto/reason}'
+        correlation_id: {type: string}
+        reply_expected: {type: boolean, default: false}
+    AgentMessageAckRequest:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string, enum: [delivered, acked, failed]}
+        error: {type: string, maxLength: 500}
+    AgentMessageListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, count]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AgentMessage'}
+        count: {type: integer, minimum: 0}
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, task_id, sequence, type, actor, created_at]
+      properties:
+        event_id:
+          type: string
+        task_id:
+          type: string
+        sequence:
+          type: integer
+          minimum: 0
+        type:
+          type: string
+        actor:
+          type: string
+        payload:
+          type: object
+          description: Redacted event details; must not contain credentials or secret values.
+        created_at:
+          type: string
+          format: date-time
