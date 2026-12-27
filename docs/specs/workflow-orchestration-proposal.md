@@ -39,7 +39,7 @@
      "depends_on": [], "join": "all", "on_failure": "fail"},
     {"step_id": "s2", "name": "ERP 查询", "target": {"node_id": "...", "agent_id": "nodea-zxerp_v2"}, "mode": "dedicated",
      "input": {"prompt": "按分类查询：{{steps.s1.result_ref}}"}, "depends_on": ["s1"], ...},
-    {"step_id": "s3", "name": "汇总回复", "target": {"node_id": "...", "agent_id": "liusheng-main"}, "mode": "dedicated",
+    {"step_id": "s3", "name": "汇总回复", "target": {"node_id": "...", "agent_id": "noded-main"}, "mode": "dedicated",
      "input": {"prompt": "汇总：{{steps.s1.result_ref}} {{steps.s2.result_ref}}"}, "depends_on": ["s2"], ...}
   ],
   "run_input_schema": {"text": "string"}
@@ -126,5 +126,5 @@
 
 1. 采用“每步仍是普通 task、控制面做 DAG 调度”的最小实现，暂不引入 Conductor/Hatchet。
 2. 步骤间只传 `result_ref`/摘要。
-3. 首批真实验收：`nodeb-main` → `nodea-main` → `liusheng-main`。
+3. 首批真实验收：`nodeb-main` → `nodea-main` → `noded-main`。
 4. 并发：run 上限 4、每节点 1。

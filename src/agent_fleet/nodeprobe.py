@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # Operator-only bridge for a node whose OpenClaw identity was re-created by a
-# re-pairing/upgrade (e.g. JingYun: registry node_id e7c4c043... while the
+# re-pairing/upgrade (e.g. Workstation-C: registry node_id <id>... while the
 # gateway now reports the same machine as 9ca9c995...).  The registry keeps
 # its authoritative node_id; this mapping is env config, never task input.
 ALIASES_ENV = "AGENT_FLEET_NODE_ID_ALIASES"

@@ -18,3 +18,8 @@ If you find a credential leak or a security issue in this repository, please rep
 2. Run `python3 tests/validate_contracts.py`.
 3. Review any new configuration or log output for credential material.
 4. Keep production deployment scripts and internal operations notes outside this public repository.
+
+## Audit
+
+The latest sensitive-data audit of this repository is recorded in
+[docs/security/sensitive-data-audit-2026-12-27.md](docs/security/sensitive-data-audit-2026-12-27.md).

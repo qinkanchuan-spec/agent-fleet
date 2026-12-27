@@ -2,7 +2,7 @@
 
 - 状态：已批准，进入实现
 - 提案：`docs/specs/workflow-orchestration-proposal.md`
-- 业主确认：采用“每步普通 task + 控制面 DAG 调度”的最小实现；步骤间只传 `result_ref`/摘要；首批真实验收用 `nodeb-main → nodea-main → liusheng-main`；并发 run 上限 4、每节点 1。
+- 业主确认：采用“每步普通 task + 控制面 DAG 调度”的最小实现；步骤间只传 `result_ref`/摘要；首批真实验收用 `nodeb-main → nodea-main → noded-main`；并发 run 上限 4、每节点 1。
 
 ## 决策
 

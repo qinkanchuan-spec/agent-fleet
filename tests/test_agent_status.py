@@ -237,7 +237,7 @@ class TestMappingAndLocalList(StatusCase):
         self.assertEqual(build_local_list_argv(fake), [fake, "agents", "list", "--json"])
 
     def test_status_probe_uses_shared_openclaw_prefix(self):
-        """JingYun: broken openclaw.cmd -> probe must run [node.exe, openclaw.mjs]."""
+        """Workstation-C: broken openclaw.cmd -> probe must run [node.exe, openclaw.mjs]."""
         prefix = (r"C:\openclaw-2\npm-global\node_modules\openclaw\openclaw.mjs",)
         fake = self.write_fake_cli(
             "import json, sys\n"

@@ -13,6 +13,28 @@ Try the 3D agent map on our website:
 
 The public demo is deliberately read-only: it shows node and logical-agent state from the control plane, and does not expose registration, bulk onboarding, task dispatch, workflow editing or audit queries. The control plane itself stays private.
 
+## Screenshots and demo video
+
+![Agent Fleet 3D map](docs/media/3d-map.png)
+
+15-second screen recording — rotate the map, zoom, open a node and an agent, filter by state:
+
+![Agent Fleet 3D map demo](docs/media/agent-fleet-demo.gif)
+
+- [Download the demo video (MP4, 15 s, 1440×900)](docs/media/agent-fleet-demo.mp4)
+- [Node detail — state breakdown and the agents on that node](docs/media/node-detail.png)
+- [Agent detail — status, node, mode, capabilities](docs/media/agent-detail.png)
+- [State filter — only busy nodes stay lit](docs/media/busy-filter.png)
+
+These images and the recording were rendered from the public read-only page with a
+**synthetic demo fleet** (fictional nodes and agents). They contain no real node names,
+identifiers or credentials. The live page shows whatever the control plane reports.
+
+The public demo needs no token in the browser: the website's server-side read-only bridge
+holds the control-plane credential, calls only read-only endpoints, and returns a narrowed
+field set. See [Security model](#security-model) and the
+[sensitive-data audit](docs/security/sensitive-data-audit-2026-12-27.md).
+
 ## Architecture
 
 | Layer | Responsibility | Not responsible for |
@@ -60,7 +82,8 @@ The test suite uses fake Gateways and fake node credentials. It does not require
 ## Security model
 
 - Control-plane and node credentials are read from environment variables or server-side files at runtime; they are not committed, logged or exposed to the browser.
-- The public website map uses a separate read-only server-side bridge. It calls only the control plane's read-only map/agent endpoints, returns a narrowed field set, and rejects write methods.
+- The public website map uses a separate read-only server-side bridge. It calls only the control plane's read-only map/agent endpoints, returns a narrowed field set, and rejects write methods. Visitors never receive or send a token.
+- A sensitive-data audit of this repository was completed on 2026-12-27: [docs/security/sensitive-data-audit-2026-12-27.md](docs/security/sensitive-data-audit-2026-12-27.md).
 - Dedicated agent tasks never silently migrate across nodes. Generic tasks may be taken over only when idempotency and fencing conditions are met.
 - AgentCard `credential_ref` is a reference only; credential material is never stored in the registry, API responses or Git.
 - The project is honest about its guarantees: it provides at-least-once delivery with leases, fencing and idempotency keys, not exactly-once execution.

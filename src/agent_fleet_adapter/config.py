@@ -52,7 +52,7 @@ def _status_openclaw_prefix() -> tuple:
     """Validated argv prefix for the status probe (fail-closed).
 
     Reuses the executor's AGENT_FLEET_OPENCLAW_PREFIX_JSON contract so a
-    node whose ``openclaw.cmd`` is broken (JingYun: node.exe + openclaw.mjs)
+    node whose ``openclaw.cmd`` is broken (Workstation-C: node.exe + openclaw.mjs)
     probes agents with the same entry.  Unset/empty keeps legacy argv.
     """
     raw = os.environ.get("AGENT_FLEET_OPENCLAW_PREFIX_JSON", "")

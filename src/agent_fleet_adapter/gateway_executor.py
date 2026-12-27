@@ -197,7 +197,7 @@ _FORBIDDEN_SESSION_PARTS = {"main", "global", "unknown"}
 
 # Explicit AgentCard -> local OpenClaw agent mapping.  Control-plane
 # AgentCard ids and node-local agent ids routinely differ (e.g. the
-# Chuan/Tang/Jingyun "main" cards are local ``main``; other cards are
+# Some nodes' "main" cards are local ``main``; other cards are
 # ``<node>-<local>``).  The executor must NEVER silently treat the
 # local ``main`` -- or any guessed local name -- as the target: when a
 # map is configured, every task's AgentCard id resolves ONLY through

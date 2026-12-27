@@ -236,7 +236,7 @@ def build_local_list_argv(openclaw_bin: str, prefix=()) -> list:
     """Argv for the fixed ``agents list --json`` probe.
 
     ``prefix`` mirrors ``AGENT_FLEET_OPENCLAW_PREFIX_JSON`` (e.g. the
-    JingYun node where ``openclaw.cmd`` is broken and the real entry is
+    a node where ``openclaw.cmd`` is broken and the real entry is
     ``[node.exe, openclaw.mjs]``).  It is validated by the caller and
     never comes from task input; empty/None keeps the legacy argv.
     """

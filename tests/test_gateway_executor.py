@@ -203,7 +203,7 @@ class TestOpenClawPrefix(FakeCliCase):
             self.assertTrue(out2.ok, out2.error)
             self.assertEqual(self.read_capture()["argv"][0], "agent")
 
-    def test_jingyun_node_mjs_prefix(self):
+    def test_workstation_mjs_prefix(self):
         # Simulate node.exe receiving openclaw.mjs: the fake "bin" is a
         # script whose argv arrives as [openclaw.mjs, "agent", ...].
         binpath = write_fake_cli(self.tmp.name, emit_env_script())

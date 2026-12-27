@@ -1,8 +1,8 @@
 # Hub starter 治理框架继承记录
 
-- 来源：Hub 裸仓 `ssh://gitdev@100.64.0.50/c:/gitrepos/project-stability-starter.git`
+- 来源：内部 starter 仓库 a private internal Git repository
 - main HEAD：`2370046629fc291a909a057ed08b15ab3c1d5a59`
-- 获取方式：2026-12-25 经node-a节点只读克隆（`C:\Users\Rayka\AppData\Local\Temp\pss-readonly`），逐文件 SHA-256 核对后传输；上海云仍无 Hub SSH 私钥，无法直接推拉。
+- 获取方式：2026-12-25 经node-a节点只读克隆（a temporary local clone），逐文件 SHA-256 核对后传输。
 - 原则：门禁脚本、配置、模板与两份工程契约保持与 Hub 字节一致；协作登记表为模板，已按 Agent Fleet 填写。
 
 ## 字节一致的文件（SHA-256）

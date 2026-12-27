@@ -5,7 +5,7 @@ AgentCard still claimed status=online, the console had no timed refresh,
 the map summed static cards, and claim never re-checked live connection.
 
 All probes here are FAKE (injected runner/clock or a fake probe object):
-unit tests never spawn the real openclaw CLI. The real-CLI LiuSheng check
+unit tests never spawn the real openclaw CLI. The real-CLI NodeD check
 is done separately against the configured preview service and reported.
 """
 from __future__ import annotations
@@ -332,7 +332,7 @@ class TestGatewayProbeMechanics(unittest.TestCase):
             GatewayNodeProbe("relative/openclaw")
 
     def test_node_id_alias_maps_registry_id_to_gateway_identity(self):
-        # JingYun re-paired after the 12.16 upgrade: registry keeps the
+        # Workstation-C re-paired after the 12.16 upgrade: registry keeps the
         # authoritative node_id, the gateway reports the new identity.
         registry_id = "e7c4c043" + "a" * 56
         gateway_id = "9ca9c995" + "b" * 56
